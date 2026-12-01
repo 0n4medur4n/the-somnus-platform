@@ -202,6 +202,13 @@ export const FunnelStepSchema = z
     answeredCount: z.number().int().min(0),
     /** The confirmation screen's items (only on a `confirm_extraction` step). */
     extraction: FunnelExtractionSchema.nullable(),
+    /**
+     * Z2 only (v0.2 p. 10, «Explicar posible problema y siguiente paso»): the
+     * possible problem and the next step, sentences of the approved orientation
+     * text, shown before the question. Empty on every other step. Defaults to
+     * empty so an edge on this contract still reads a morpheo that predates it.
+     */
+    plan: z.array(z.string().min(1)).max(2).default([]),
     panel: FunnelStepPanelSchema.nullable(),
   })
   .strict();

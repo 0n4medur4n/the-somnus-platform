@@ -49,6 +49,7 @@ function state(): FunnelState {
       phase: "start",
       answeredCount: 0,
       extraction: null,
+      plan: [],
       panel: {
         reason: null,
         source: "AGE",
@@ -151,6 +152,38 @@ describe("FunnelProxyService", () => {
     await expect(service.get(undefined, "f-1", false, "c1")).rejects.toMatchObject({
       code: "INTERNAL",
     });
+  });
+
+  it("passes Z2's plan through, and reads a morpheo that predates it as no plan", async () => {
+    const plan = ["Esto encaja con un posible insomnio persistente."];
+    const current = state();
+    const z2: FunnelState = {
+      ...current,
+      step: { ...(current.step as NonNullable<FunnelState["step"]>), key: "Z2", plan },
+    };
+    const identity = makeFakeIdentityClient(() => ({ status: 200, body: me([]) }));
+    const withPlan = makeFakeIdentityClient(() => ({ status: 200, body: z2 }));
+    const read = await serviceOf(withPlan.client, identity.client, resolver, unusedReport).get(
+      undefined,
+      "f-1",
+      false,
+      "c1",
+    );
+    expect(read.step?.plan).toEqual(plan);
+
+    // Deploy order: this edge goes out before the morpheo that sends `plan`.
+    const { plan: _dropped, ...olderStep } = current.step as NonNullable<FunnelState["step"]>;
+    const older = makeFakeIdentityClient(() => ({
+      status: 200,
+      body: { ...current, step: olderStep },
+    }));
+    const readOlder = await serviceOf(older.client, identity.client, resolver, unusedReport).get(
+      undefined,
+      "f-1",
+      false,
+      "c1",
+    );
+    expect(readOlder.step?.plan).toEqual([]);
   });
 
   it("strips the panel from the result as well as the step", () => {

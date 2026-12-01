@@ -28,7 +28,7 @@ from morpheo.funnel.ai_steps import CONFIRM_KIND, confirm_step
 from morpheo.funnel.artifact import FunnelArtifact, StepDef, funnel_artifact
 from morpheo.funnel.catalogue import Catalogue, funnel_catalogue
 from morpheo.funnel.display import answer_label
-from morpheo.funnel.informe import Informe, InformeArtifact, build
+from morpheo.funnel.informe import Informe, InformeArtifact, build, z2_plan
 from morpheo.funnel.instruments import InstrumentOutcome, intro_step, item_steps
 from morpheo.funnel.interview import (
     NO,
@@ -599,8 +599,19 @@ class FunnelService:
             phase=self._phase(step, answers),
             answered_count=sum(1 for k in answers if not extraction.is_ai_key(k)),
             extraction=self._extraction(step, answers) if step.kind == CONFIRM_KIND else None,
+            plan=self._plan(d, provisional),
             panel=panel,
         )
+
+    def _plan(self, d: StepDef, provisional: FunnelResult) -> list[str]:
+        """Z2's possible problem and next step (v0.2 p. 10), before its question.
+
+        Z2 is not read by any rule, so the result at Z2 is the one the person sees
+        next. Without the report artifact (REPORT_V3_ENABLED off) Z2 asks alone.
+        """
+        if d.id != "Z2" or self._informe is None:
+            return []
+        return list(z2_plan(self._informe, provisional))
 
     def _result(self, result: FunnelResult, answers: dict[str, Answer]) -> FunnelResultDTO:
         return FunnelResultDTO(

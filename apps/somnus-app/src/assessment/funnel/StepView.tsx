@@ -40,6 +40,9 @@ export function StepView({ step, sessionId, busy, onAnswer, onCorrect }: StepVie
   const { t } = useTranslation();
   const headingId = useId();
   const isZ1 = step.questionId === "Z1";
+  // The app goes live on merge, before the edge and morpheo that send `plan`:
+  // until then the field is absent, and Z2 asks alone as it did before.
+  const plan: readonly string[] = step.plan ?? [];
 
   if (step.kind === "confirm_extraction") {
     return <ConfirmExtraction step={step} sessionId={sessionId} busy={busy} onAnswer={onAnswer} />;
@@ -55,6 +58,18 @@ export function StepView({ step, sessionId, busy, onAnswer, onCorrect }: StepVie
         <p className="text-sm font-medium uppercase tracking-wide text-somnus-subtle">
           {step.instrument.name}
         </p>
+      ) : null}
+      {plan.length > 0 ? (
+        // Z2: the possible problem and the next step, as the engine wrote them,
+        // so the person knows which plan the question is about.
+        <div
+          data-testid="funnel-step-plan"
+          className="flex flex-col gap-1 rounded-xl border border-somnus-primary/60 bg-somnus-primary/10 p-4 text-base font-medium leading-snug"
+        >
+          {plan.map((sentence) => (
+            <p key={sentence}>{sentence}</p>
+          ))}
+        </div>
       ) : null}
       <h2
         id={headingId}

@@ -204,6 +204,9 @@ module "run_morpheo" {
     FUNNEL_LOCALES = "es,ca,en,fr"
     # Always on (ADR 0031); this environment must also mount OPENAI_API_KEY.
     AI_EXTRACTION_ENABLED = "true"
+    # The one-page report, which also explains the plan in Z2 (ADR 0022,
+    # amendment of 01/12/2026).
+    REPORT_V3_ENABLED = "true"
   }
   labels = { app = "somnus", service = "morpheo", env = var.env }
 

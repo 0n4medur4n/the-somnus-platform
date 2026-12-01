@@ -28,13 +28,14 @@ the consequences.
 | 0020 | The embudo v0.2 is the Morpheo flow that prevails (amended 2026-11-21: es/ca/en/fr, the sex, R4/R6; 2026-11-24: follow-up outputs) | Accepted | §3.3, §14, §14a, §15 |
 
 | 0021 | Morpheo invitations and administrative user detail | Accepted | Addendum A, 15.2 |
-| 0022 | The one-page patient report, and sources authorised by the owner | Accepted | §14, §15, Addendum B §B4 |
+| 0022 | The one-page patient report, and sources authorised by the owner (amended 2026-12-01: Z2 explains the plan) | Accepted | §14, §15, Addendum B §B4 |
 | 0024 | A case record for every Morpheo interview | Accepted | §13, §14, Addendum A §A2.2–§A2.4 |
 | 0025 | Account deletion leaves no sign-in data behind; no third-party AI reads patient text (decision 3 superseded by ADR 0031) | Accepted | §13, §15 |
 | 0026 | Dictation of Morpheo free-text answers through AssemblyAI (EU) | Accepted | §14, ADR 0019, ADR 0025 |
 | 0027 | Passkeys for the admin console | Accepted | §10, §11, §21 |
 | 0030 | CI deploys Cloud Run revisions; Terraform does not | Accepted | Checkpoint 13.3, §21 |
 | 0031 | Morpheo's AI is always on, in every language (supersedes decision 3 of ADR 0025) | Accepted | §15, ADR 0020, ADR 0025 |
+| 0032 | The Morpheo v2 report is written by the AI (would supersede decision 1 of ADR 0022) | Proposed | §5.5, §5.6, §15 |
 
 ## Convention
 

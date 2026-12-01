@@ -144,7 +144,7 @@ def parse(
 ) -> InformeArtifact:
     """Checks every sentence the report carries against the approved sources."""
     known = set(artifact.templates) | set(catalogue.drafts)
-    for table in ("accion", "fuentes", "pasajes"):
+    for table in ("accion", "z2", "fuentes", "pasajes"):
         for key in raw[table]:
             if key.startswith("_") or key == "ADAPTAR_TERAPIA":
                 continue
@@ -216,8 +216,10 @@ def informe_artifact() -> InformeArtifact:
 # --- building a report ---
 
 
-def _action(informe: InformeArtifact, template: str, text: str) -> tuple[str, ...]:
-    wanted = informe.raw["accion"].get(template)
+def _action(
+    informe: InformeArtifact, template: str, text: str, table: str = "accion"
+) -> tuple[str, ...]:
+    wanted = informe.raw[table].get(template)
     parts = sentences(text)
     if wanted is None:
         return ()
@@ -311,6 +313,25 @@ def _grounding(raw: Mapping[str, Any], templates: list[str]) -> Grounding | None
             terms.extend(entry["busqueda"])
     sources, queries = tuple(dict.fromkeys(ids)), tuple(dict.fromkeys(terms))
     return Grounding(sources, queries) if sources and queries else None
+
+
+def z2_plan(informe: InformeArtifact, result: FunnelResult) -> tuple[str, ...]:
+    """What Z2 explains before «¿Qué le facilitaría seguir este plan?» (v0.2 p. 10).
+
+    The possible problem and the next step: the sentences that the «z2» table
+    picks from the approved text of the first orientation it lists. Nothing new:
+    the result shows the same sentences, in the same words, a screen later.
+    Empty in an emergency or when no orientation has a plan to explain.
+    """
+    if not result.texts or result.accion_principal in informe.raw["urgente"]["categorias"]:
+        return ()
+    text_of = dict(result.texts)
+    table = informe.raw["z2"]
+    ordered = [o.template for o in result.orientations if o.template in text_of]
+    principal = next((t for t in ordered if t in table), None)
+    if principal is None:
+        return ()
+    return _action(informe, principal, text_of[principal], "z2")
 
 
 def build(

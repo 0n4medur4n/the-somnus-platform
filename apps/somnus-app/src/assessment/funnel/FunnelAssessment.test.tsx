@@ -50,6 +50,7 @@ function step(overrides: Partial<FunnelStep> = {}): FunnelStep {
     phase: "start",
     answeredCount: 0,
     extraction: null,
+    plan: [],
     panel: null,
     ...overrides,
   };
@@ -254,6 +255,63 @@ describe("FunnelAssessment", () => {
       }),
     );
     expect(edgeMock.rewindFunnel).toHaveBeenCalledWith("f-1", "Q05", false);
+  });
+
+  it("explains the possible problem and the next step before asking Z2", async () => {
+    const user = userEvent.setup();
+    const plan = [
+      "Esto encaja con un posible insomnio persistente.",
+      "Le proponemos una terapia específica para el insomnio, llamada TCC-I.",
+    ];
+    edgeMock.startFunnel.mockResolvedValue(
+      state({
+        step: step({
+          key: "Z2",
+          questionId: "Z2",
+          type: "free_text",
+          text: "¿Qué le facilitaría seguir este plan?",
+          unit: null,
+          answeredCount: 30,
+          phase: "closing",
+          plan,
+        }),
+      }),
+    );
+    renderWithProviders(<FunnelAssessment />);
+    await startInterview(user);
+    const box = await screen.findByTestId("funnel-step-plan");
+    expect(box).toHaveTextContent(plan[0] ?? "");
+    expect(box).toHaveTextContent(plan[1] ?? "");
+    const question = screen.getByRole("heading", { name: "¿Qué le facilitaría seguir este plan?" });
+    // The plan comes first, then the question about it.
+    expect(box.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("asks Z2 alone when an edge that predates the plan sends none", async () => {
+    const user = userEvent.setup();
+    const { plan: _absent, ...older } = step({
+      key: "Z2",
+      questionId: "Z2",
+      type: "free_text",
+      text: "¿Qué le facilitaría seguir este plan?",
+      unit: null,
+      phase: "closing",
+    });
+    edgeMock.startFunnel.mockResolvedValue(state({ step: older as FunnelStep }));
+    renderWithProviders(<FunnelAssessment />);
+    await startInterview(user);
+    expect(
+      await screen.findByRole("heading", { name: "¿Qué le facilitaría seguir este plan?" }),
+    ).toBeVisible();
+    expect(screen.queryByTestId("funnel-step-plan")).toBeNull();
+  });
+
+  it("shows no plan box on a step without one", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<FunnelAssessment />);
+    await startInterview(user);
+    expect(await screen.findByRole("heading", { name: "¿Qué edad tiene?" })).toBeVisible();
+    expect(screen.queryByTestId("funnel-step-plan")).toBeNull();
   });
 
   it("shows the final text as it comes, with the PDF only for an owned interview", async () => {
