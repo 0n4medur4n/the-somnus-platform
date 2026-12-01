@@ -8,6 +8,7 @@ the clinical lead's own wording where his edition writes it.
 from __future__ import annotations
 
 import copy
+import json
 from collections.abc import Iterator
 from typing import Any
 
@@ -19,7 +20,7 @@ from sqlalchemy.pool import StaticPool
 
 from morpheo.funnel.artifact import FunnelArtifactError, funnel_artifact
 from morpheo.funnel.display import answer_label
-from morpheo.funnel.informe import build
+from morpheo.funnel.informe import INFORME_FILE, build, z2_plan
 from morpheo.funnel.interview import Answer, Interview, risk_hits
 from morpheo.funnel.locales import (
     LOCALES,
@@ -27,6 +28,7 @@ from morpheo.funnel.locales import (
     enabled_locales,
     load_overlay,
     localize_artifact,
+    localize_informe,
 )
 from morpheo.funnel.render import question_text
 from morpheo.funnel.rules import evaluate
@@ -108,6 +110,28 @@ def test_an_overlay_that_leaves_a_step_or_a_label_out_is_refused(locale: str) ->
     del ov["steps"]["SEX"]["options"]["hombre"]
     with pytest.raises(FunnelArtifactError, match="labels must name exactly"):
         localize_artifact(funnel_artifact(), ov)
+
+
+@pytest.mark.parametrize("locale", OTHERS)
+def test_an_overlay_whose_z2_plan_names_other_templates_is_refused(locale: str) -> None:
+    raw = json.loads(INFORME_FILE.read_text(encoding="utf-8"))
+    ov = copy.deepcopy(load_overlay(locale))
+    del ov["informe"]["z2"]["T_INSOMNIO"]
+    with pytest.raises(FunnelArtifactError, match=r"informe\.z2 names other templates"):
+        localize_informe(raw, ov)
+
+
+@pytest.mark.parametrize("locale", OTHERS)
+def test_z2_explains_the_plan_in_the_interviews_language(locale: str) -> None:
+    vignette = next(v for v in VIGNETTES if v["id"] == "FT-1")
+    b = bundle(locale)
+    mine = evaluate(b.artifact, _answers(vignette))
+    plan = z2_plan(b.informe, mine)
+    spanish = z2_plan(bundle("es").informe, evaluate(bundle("es").artifact, _answers(vignette)))
+    assert len(plan) == len(spanish) == 2
+    final = " ".join(text for _, text in mine.texts)
+    assert all(sentence in final for sentence in plan)
+    assert not set(plan) & set(spanish)  # its own words, not the Spanish ones
 
 
 def test_unknown_languages_in_the_setting_stop_the_service() -> None:

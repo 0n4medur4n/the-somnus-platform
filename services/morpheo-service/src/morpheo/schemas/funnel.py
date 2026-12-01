@@ -127,6 +127,8 @@ class FunnelStepDTO(ContractModel):
     phase: FunnelPhase
     answered_count: int
     extraction: FunnelExtractionDTO | None
+    # Z2 only: the possible problem and the next step, shown before its question.
+    plan: list[str]
     panel: FunnelStepPanelDTO | None
 
 

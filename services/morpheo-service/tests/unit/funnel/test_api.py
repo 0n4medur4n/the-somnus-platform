@@ -86,9 +86,11 @@ def _adult(client: TestClient, state: dict[str, Any], age: int = 40) -> dict[str
     return adult
 
 
-def _play(client: TestClient, vignette: dict[str, Any]) -> dict[str, Any]:
+def _play(
+    client: TestClient, vignette: dict[str, Any], seen: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
     """Plays a vignette over HTTP, checking at every step that the API serves
-    exactly the step the engine would."""
+    exactly the step the engine would (`seen` collects the steps served)."""
     registry = load_registry(Settings(_env_file=None))
     state = _start(client)
     local: dict[str, Answer] = {}
@@ -98,6 +100,8 @@ def _play(client: TestClient, vignette: dict[str, Any]) -> dict[str, Any]:
             assert state["step"] is None
             return state
         assert state["step"]["key"] == step.key
+        if seen is not None:
+            seen.append(state["step"])
         answer, _ = scripted_answer(vignette, step)
         response = _answer(client, state, answer_request(step.key, answer, step.definition))
         assert response.status_code == 200, (step.key, response.text)
@@ -115,6 +119,25 @@ def test_every_vignette_ends_with_the_runners_final_text(
     assert state["result"]["texts"] == [{"template": t, "text": x} for t, x in expected.texts]
     assert state["result"]["mainAction"] == expected.accion_principal
     assert state["status"] in ("finished", "stopped")
+
+
+@pytest.mark.parametrize("vignette", VIGNETTES, ids=lambda v: v["id"])
+def test_z2_explains_the_problem_and_the_next_step_the_result_then_shows(
+    client: TestClient, vignette: dict[str, Any]
+) -> None:
+    """v0.2 p. 10: «Explicar posible problema y siguiente paso. ¿Qué le facilitaría
+    seguir este plan?». The plan is the result's own sentences, never new text."""
+    seen: list[dict[str, Any]] = []
+    state = _play(client, vignette, seen)
+    z2 = [s for s in seen if s["questionId"] == "Z2"]
+    assert all(s["plan"] == [] for s in seen if s["questionId"] != "Z2")
+    if not z2:
+        return  # stopped before the closing (an emergency): there is no plan to follow
+    plan = z2[0]["plan"]
+    assert 1 <= len(plan) <= 2, plan
+    final = " ".join(t["text"] for t in state["result"]["texts"])
+    for sentence in plan:
+        assert sentence in final, sentence
 
 
 def test_a_question_asked_again_for_coherence_goes_through_the_api(client: TestClient) -> None:

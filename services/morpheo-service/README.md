@@ -102,6 +102,22 @@ happens with the answer:
   The AI adds questions, never alerts: only the person's answer raises one.
 - **Final text.** Still templates and the catalogue only;
   `funnel/verify.py` refuses any paragraph with words from anywhere else.
+
+### Z2: the plan before its question
+
+v0.2 p. 10 says «Explicar posible problema y siguiente paso. ¿Qué le facilitaría
+seguir este plan?». The Z2 step carries `plan`: one or two sentences, the possible
+problem and the next step, taken from the approved text of the main orientation
+by the `z2` table of `clinical/morpheo_informe_v3.json` (and of each language's
+overlay). No new words: the result shows the same sentences a screen later. No
+rule reads Z2, so the result at Z2 is the one the person then sees. `plan` is
+empty on every other step, in an emergency (which never reaches Z2), and when
+`REPORT_V3_ENABLED` is off. Owner decision, 01/12/2026; it corrects D-43.
+
+Deploy order: the edge-api first (its contract reads a morpheo without `plan`
+as an empty plan), then morpheo. A morpheo sending `plan` to an older edge is
+refused by the edge's strict schema. The app reads a missing `plan` as empty,
+so it can go live first (it does, on merge). ADR 0022, amendment of 01/12/2026.
 - **Privacy and audit.** Names, places, centres, dates, phones, emails and
   DNI/NIE are pseudonymised locally (rules + spaCy `es_core_news_md`) and
   restored afterwards; `store=False`; one `ai.call` log event per call with

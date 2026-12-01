@@ -298,6 +298,11 @@ module "run_morpheo" {
     # The AI of v0.2 p. 14 is always on, in every language (ADR 0031, owner
     # decision 2026-11-25): set here, not left to a code default.
     AI_EXTRACTION_ENABLED = "true"
+    # The one-page report (ADR 0022). It also feeds Z2: with it on, Z2 shows the
+    # possible problem and the next step before «¿Qué le facilitaría seguir este
+    # plan?» (owner decision 2026-12-01, ADR 0022 amendment). Set here, not left
+    # to a code default; "false" would bring back a Z2 with no explanation.
+    REPORT_V3_ENABLED = "true"
   }
   secret_env_vars = {
     DATABASE_URL = { secret_id = "morpheo-db-url", version = "latest" }

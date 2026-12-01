@@ -181,6 +181,7 @@ function asStep(item: FunnelExtractionItem): FunnelStep {
     phase: "story",
     answeredCount: 0,
     extraction: null,
+    plan: [],
     panel: null,
   };
 }

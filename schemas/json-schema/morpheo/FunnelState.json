@@ -319,6 +319,15 @@
                 }
               ]
             },
+            "plan": {
+              "default": [],
+              "maxItems": 2,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
             "panel": {
               "anyOf": [
                 {
@@ -629,6 +638,7 @@
             "phase",
             "answeredCount",
             "extraction",
+            "plan",
             "panel"
           ],
           "additionalProperties": false

@@ -259,6 +259,10 @@ def localize_informe(raw: Mapping[str, Any], ov: Mapping[str, Any]) -> dict[str,
     } | given["accion"]
     if set(given["accion"]) != {k for k in raw["accion"] if not k.startswith("_")}:
         raise FunnelArtifactError(f"{ov['meta']['locale']}: informe.accion names other templates")
+    notes = {key: value for key, value in raw["z2"].items() if key.startswith("_")}
+    out["z2"] = notes | given["z2"]
+    if set(given["z2"]) != {k for k in raw["z2"] if not k.startswith("_")}:
+        raise FunnelArtifactError(f"{ov['meta']['locale']}: informe.z2 names other templates")
     out["pasos"]["diario_y_revision"]["texto"] = given["pasos"]
     out["ayuda"]["frases"] = list(given["ayuda"])
     out["limites"]["frases"] = list(given["limites"])
