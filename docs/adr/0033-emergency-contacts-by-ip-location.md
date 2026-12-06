@@ -91,5 +91,11 @@ separate approval.
    version asks signed-in people to accept it again before their next
    interview. The DPIA (`the-somnus-internal`, `docs/security/dpia.md`) records
    the flow, the legal basis, the retention and the risks.
+   Production had never applied 0005 (privacy v4 / health-data v3), whose text,
+   like the earlier versions, said no data goes to a third-party AI service:
+   untrue since ADR 0031. 0006 replaces those sentences: OpenAI (United States)
+   is named as processor of the pseudonymised free text and of the report text,
+   with the transfer basis left for legal review. 0005 and 0006 are applied
+   together, so 0005's text is never the current version.
 5. **edge-api memory 1 GiB** (Terraform): with the database loaded the edge used
    82% of 512 MiB.
