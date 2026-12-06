@@ -130,6 +130,31 @@ def test_the_loader_refuses_a_directory_that_could_mislead(change: Any, message:
         parse(raw)
 
 
+AMERICAS = (
+    "CA", "MX", "GT", "SV", "HN", "NI", "CR", "PA", "CU", "DO", "PR", "HT",
+    "CO", "VE", "EC", "PE", "BO", "CL", "AR", "UY", "PY", "BR",
+)  # fmt: skip
+
+
+@pytest.mark.parametrize("code", AMERICAS)
+def test_canada_latin_america_and_puerto_rico_are_placed(code: str) -> None:
+    """Owner, 06/12/2026: Canada and all of Latin America (and Puerto Rico)."""
+    place = Place(code, None)
+    assert directory().known(place)
+    for locale in LOCALES:
+        contacts = directory().contacts(place, locale)
+        assert contacts[0].kind == "emergency"
+        assert contacts[0].number == RAW["countries"][code]["emergency"]
+
+
+def test_a_short_code_with_an_asterisk_is_a_number() -> None:
+    assert [c.number for c in directory().contacts(Place("CL", None), "es")] == [
+        "131",
+        "133",
+        "*4141",
+    ]
+
+
 # --- the safety texts speak of the place's numbers ---
 
 
@@ -137,6 +162,21 @@ def test_the_s4_text_names_the_places_crisis_line() -> None:
     assert "3114" in _s4_text("fr", Place("FR", None))
     assert "988" in _s4_text("en", Place("US", None)) and "911" in _s4_text("en", Place("US", None))
     assert "024" in _s4_text("es", LEGACY)
+
+
+def test_the_americas_s4_texts_name_their_lines() -> None:
+    chile = _s4_text("es", Place("CL", None))
+    assert "*4141" in chile and "131" in chile
+    assert "800 911 2000" in _s4_text("es", Place("MX", None))
+    assert "988" in _s4_text("fr", Place("CA", None))
+    assert "0800 999 0091" in _s4_text("ca", Place("AR", None))
+
+
+def test_a_line_without_24_hours_is_on_the_button_but_not_in_the_s4_text() -> None:
+    """Colombia's 106: some departments answer it in office hours; SEG-S4 promises 24 h."""
+    text = _s4_text("es", Place("CO", None))
+    assert "106" not in text and "123" in text
+    assert "106" in [c.number for c in directory().contacts(Place("CO", None), "es")]
 
 
 @pytest.mark.parametrize("locale", LOCALES)

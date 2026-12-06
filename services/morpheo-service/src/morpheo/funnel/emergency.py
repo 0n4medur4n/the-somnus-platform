@@ -34,7 +34,8 @@ LEGACY_COUNTRY = "ES"
 UNKNOWN = "--"
 _COUNTRY = re.compile(r"^[A-Z]{2}$")
 _REGION = re.compile(r"^[A-Z]{2}-[A-Z0-9]{1,3}$")
-_NUMBER = re.compile(r"^[0-9][0-9 ]{1,15}$")
+# Digits and spaces; a leading "*" for short codes such as Chile's *4141.
+_NUMBER = re.compile(r"^\*?[0-9][0-9 ]{1,15}$")
 
 
 @dataclass(frozen=True)
