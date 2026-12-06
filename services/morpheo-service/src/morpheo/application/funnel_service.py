@@ -28,6 +28,7 @@ from morpheo.funnel.ai_steps import CONFIRM_KIND, confirm_step
 from morpheo.funnel.artifact import FunnelArtifact, StepDef, funnel_artifact
 from morpheo.funnel.catalogue import Catalogue, funnel_catalogue
 from morpheo.funnel.display import answer_label
+from morpheo.funnel.emergency import LEGACY, Place, directory, placed
 from morpheo.funnel.informe import Informe, InformeArtifact, build, z2_plan
 from morpheo.funnel.instruments import InstrumentOutcome, intro_step, item_steps
 from morpheo.funnel.interview import (
@@ -53,6 +54,8 @@ from morpheo.schemas.funnel import (
     FunnelAiRiskDTO,
     FunnelAnswerRequestDTO,
     FunnelDurationDTO,
+    FunnelEmergencyContactDTO,
+    FunnelEmergencyDTO,
     FunnelExtractionDTO,
     FunnelExtractionItemDTO,
     FunnelHistoryItemDTO,
@@ -119,28 +122,48 @@ class FunnelService:
         # The Spanish artifacts; `_use` swaps in another language's per interview.
         self._es = (artifact or funnel_artifact(), catalogue or funnel_catalogue(), informe)
         self._a, self._c, self._informe = self._es
+        self._place: Place = LEGACY
 
-    def _use(self, locale: str) -> None:
-        """Hold what follows in the interview's language (Spanish if not enabled)."""
+    def _use(self, locale: str, place: Place = LEGACY) -> None:
+        """Hold what follows in the interview's language (Spanish if not enabled),
+        speaking of the emergency numbers of the place it is held from."""
         if locale == DEFAULT_LOCALE or locale not in self._locales:
             self._a, self._c, self._informe = self._es
-            return
-        localized = bundle(locale)
-        # The report goes with the language only where it is on (REPORT_V3_ENABLED).
-        informe = localized.informe if self._es[2] is not None else None
-        self._a, self._c, self._informe = localized.artifact, localized.catalogue, informe
+        else:
+            localized = bundle(locale)
+            # The report goes with the language only where it is on (REPORT_V3_ENABLED).
+            informe = localized.informe if self._es[2] is not None else None
+            self._a, self._c, self._informe = localized.artifact, localized.catalogue, informe
+        self._place = place
+        if not place.legacy:
+            self._a = placed(self._a, place)
+
+    def _hold(self, session: FunnelSession) -> None:
+        self._use(self._locale_of(session), self._place_of(session))
+
+    @staticmethod
+    def _place_of(session: FunnelSession) -> Place:
+        return LEGACY if session.country is None else Place(session.country, session.region)
 
     def _locale_of(self, session: FunnelSession) -> str:
         return session.locale if session.locale in self._locales else DEFAULT_LOCALE
 
     # --- the four moves ---
 
-    def create(self, owner_id: str | None, locale: str | None = None) -> FunnelStateDTO:
-        """Start an interview in `locale` (the app's language), if it is enabled."""
+    def create(
+        self, owner_id: str | None, locale: str | None = None, place: Place = LEGACY
+    ) -> FunnelStateDTO:
+        """Start an interview in `locale` (the app's language), if it is enabled, from
+        `place` (the codes the edge read from the IP; ADR 0033)."""
         held_in = locale if locale in self._locales else DEFAULT_LOCALE
-        self._use(held_in)
+        self._use(held_in, place)
         session_id = self._repo.create(
-            owner_id, self._a.content_version, self._a.rules_version, held_in
+            owner_id,
+            self._a.content_version,
+            self._a.rules_version,
+            held_in,
+            place.country,
+            place.region,
         )
         self._cases.create(session_id, self._a.content_version, self._a.rules_version)
         state = self.state(session_id, owner_id)
@@ -158,7 +181,7 @@ class FunnelService:
         for row in self._repo.owned_by(actor_id):
             if row.status not in ("finished", "stopped", "paused"):
                 continue  # still being answered: nothing to read back yet
-            self._use(self._locale_of(row))
+            self._hold(row)
             answers = self._answers(row.id)
             result = evaluate(self._a, answers, self._registry)
             report = self._report(result, answers)
@@ -262,7 +285,7 @@ class FunnelService:
         # does not exist.
         if session is None or (session.owner_id is not None and session.owner_id != actor_id):
             return None
-        self._use(self._locale_of(session))
+        self._hold(session)
         return session
 
     def _answers(self, session_id: str) -> dict[str, Answer]:
@@ -365,7 +388,7 @@ class FunnelService:
         """
         opened = unrebuilt = 0
         for session in self._repo.without_case():
-            self._use(self._locale_of(session))
+            self._hold(session)
             case = self._open_case_for_older(session)
             opened += 1
             if session.status == "open":
@@ -855,4 +878,22 @@ class FunnelService:
             owned=session.owner_id is not None,
             case_code=None if case is None else case.code,
             locale=self._a.locale,
+            emergency=self._emergency(),
+        )
+
+    def _emergency(self) -> FunnelEmergencyDTO:
+        """The numbers of the red button: the place's, in the interview's language.
+
+        An interview started before places existed is Spain's, as it always was."""
+        found = directory()
+        place = self._place
+        known = found.known(place)
+        return FunnelEmergencyDTO(
+            known=known,
+            country="ES" if place.legacy else (place.country if known else None),
+            region=None if place.legacy or not known else place.region,
+            contacts=[
+                FunnelEmergencyContactDTO(number=c.number, kind=c.kind, label=c.label)
+                for c in found.contacts(place, self._a.locale)
+            ],
         )

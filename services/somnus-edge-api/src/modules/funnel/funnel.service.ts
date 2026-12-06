@@ -26,7 +26,7 @@ import {
   EDGE_EVENT_PUBLISHER,
   type EventPublisher,
 } from "../../infrastructure/events/event-publisher.js";
-import { ACTOR_ID_HEADER } from "../../infrastructure/internal-clients/headers.js";
+import { ACTOR_ID_HEADER, PLACE_HEADER } from "../../infrastructure/internal-clients/headers.js";
 import {
   IDENTITY_CLIENT,
   MORPHEO_CLIENT,
@@ -86,8 +86,13 @@ export class FunnelProxyService {
     body: FunnelCreateRequest,
     panel: boolean,
     rawCorrelationId?: string,
+    place?: string,
   ): Promise<FunnelState> {
-    return this.forward("POST", `${FUNNEL}/sessions`, session, panel, rawCorrelationId, body);
+    // The place travels as a header: a Morpheo that predates it ignores it.
+    const headers = place ? { [PLACE_HEADER]: place } : {};
+    return this.forward("POST", `${FUNNEL}/sessions`, session, panel, rawCorrelationId, body, {
+      headers,
+    });
   }
 
   /** The signed-in person's own finished interviews, newest first (their list). */
@@ -260,11 +265,15 @@ export class FunnelProxyService {
     panel: boolean,
     rawCorrelationId: string | undefined,
     body?: unknown,
-    options: { timeoutMs?: number } = {},
+    options: { timeoutMs?: number; headers?: Record<string, string> } = {},
   ): Promise<FunnelState> {
     const correlationId = correlationOf(rawCorrelationId);
     const actorId = await this.actorOf(session, correlationId);
-    const headers: Record<string, string> = actorId ? { [ACTOR_ID_HEADER]: actorId } : {};
+    const { headers: extra = {}, ...rest } = options;
+    const headers: Record<string, string> = {
+      ...extra,
+      ...(actorId ? { [ACTOR_ID_HEADER]: actorId } : {}),
+    };
     const response =
       method === "GET"
         ? await this.morpheo.get(path, { correlationId, headers })
@@ -276,7 +285,7 @@ export class FunnelProxyService {
             headers,
             body,
             skipRetry: true,
-            ...options,
+            ...rest,
           });
     const state = this.parse(FunnelStateSchema, response.body, correlationId);
     const staff = panel && actorId !== undefined && (await this.isStaff(actorId, correlationId));

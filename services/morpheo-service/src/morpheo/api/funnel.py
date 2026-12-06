@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 
 from morpheo.api.dependencies import SessionDep
 from morpheo.application.funnel_service import AnswerRejected, FunnelService
+from morpheo.funnel.emergency import LEGACY, parse_place
 from morpheo.infrastructure.correlation import CORRELATION_ID_HEADER
 from morpheo.infrastructure.errors import build_error_body
 from morpheo.schemas.funnel import (
@@ -30,6 +31,8 @@ from morpheo.settings.config import Settings
 router = APIRouter(prefix="/internal/v1/funnel", tags=["funnel"])
 
 OptionalActorId = Annotated[str | None, Header(alias="X-Somnus-Actor-Id")]
+# The place the edge read from the connection (ISO codes, "--" when unknown; ADR 0033).
+OptionalPlace = Annotated[str | None, Header(alias="X-Somnus-Place")]
 
 _NOT_FOUND = HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="interview not found")
 
@@ -89,9 +92,15 @@ def get_config(request: Request) -> FunnelConfigResponseDTO:
     summary="Start an interview (health-data consent required); returns the first step.",
 )
 def create_session(
-    body: FunnelCreateRequestDTO, service: FunnelServiceDep, actor_id: OptionalActorId = None
+    body: FunnelCreateRequestDTO,
+    service: FunnelServiceDep,
+    actor_id: OptionalActorId = None,
+    place: OptionalPlace = None,
 ) -> FunnelStateDTO:
-    return service.create(owner_id=actor_id, locale=body.locale)
+    # The edge reads the place from the IP and sends only its codes (ADR 0033). No
+    # header (an older edge): the interview keeps Spain's numbers, as before.
+    held_from = LEGACY if place is None else parse_place(place)
+    return service.create(owner_id=actor_id, locale=body.locale, place=held_from)
 
 
 @router.get(

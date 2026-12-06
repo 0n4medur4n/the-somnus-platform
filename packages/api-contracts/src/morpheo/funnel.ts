@@ -362,6 +362,31 @@ export const FunnelHistoryItemSchema = z
   .strict();
 export type FunnelHistoryItem = z.infer<typeof FunnelHistoryItemSchema>;
 
+/**
+ * The red emergency button's numbers (ADR 0033, owner decision 2026-12-06): those
+ * of the place the interview is held from -- country and, in Spain, community --
+ * read by the edge from the IP when it starts (never the IP itself). Unknown
+ * place: `known` false and 112. Labels come in the interview's language.
+ */
+export const FUNNEL_EMERGENCY_KINDS = ["emergency", "health", "crisis"] as const;
+export const FunnelEmergencySchema = z
+  .object({
+    known: z.boolean(),
+    country: z.string().length(2).nullable(),
+    region: z.string().min(4).max(8).nullable(),
+    contacts: z.array(
+      z
+        .object({
+          number: z.string().regex(/^[0-9][0-9 ]{1,15}$/),
+          kind: z.enum(FUNNEL_EMERGENCY_KINDS),
+          label: z.string().min(1),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+export type FunnelEmergency = z.infer<typeof FunnelEmergencySchema>;
+
 export const FunnelStateSchema = z
   .object({
     sessionId: z.string().min(1),
@@ -384,6 +409,8 @@ export const FunnelStateSchema = z
      * Optional so this edge accepts a morpheo that does not send it yet.
      */
     locale: LocaleSchema.nullable().optional(),
+    /** Optional so this edge accepts a morpheo that does not send it yet. */
+    emergency: FunnelEmergencySchema.nullable().optional(),
   })
   .strict();
 export type FunnelState = z.infer<typeof FunnelStateSchema>;

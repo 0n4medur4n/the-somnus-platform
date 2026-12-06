@@ -642,6 +642,23 @@
       "corrected": "Corregit.",
       "removedHint": "No ho tindrem en compte. Si cal, us ho preguntarem més endavant.",
       "saveCorrection": "Desa la correcció"
+    },
+    "safety": {
+      "label": "Pregunta de seguretat",
+      "hint": "Aquesta pregunta és sobre la seva seguretat. Si necessita ajuda ara, faci servir el botó vermell d'emergència."
+    },
+    "emergency": {
+      "button": "Emergència",
+      "buttonLong": "Necessita ajuda ara? Telèfons d'emergència",
+      "title": "Telèfons d'emergència",
+      "close": "Tancar",
+      "danger": "Si vostè o una altra persona corre perill immediat, truqui ara.",
+      "place": "Per a la seva ubicació aproximada: {{country}}",
+      "unknown": "No hem pogut saber des d'on es connecta. El 112 funciona a tota la Unió Europea; fora d'ella, truqui al número d'emergències del lloc on sigui.",
+      "call": "Trucar al {{number}}: {{label}}",
+      "fallbackLabel": "Emergències",
+      "privacy": "La ubicació s'estima a partir de la seva connexió; no desem la seva adreça IP.",
+      "attribution": "IP Geolocation by DB-IP"
     }
   }
 }

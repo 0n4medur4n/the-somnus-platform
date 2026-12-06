@@ -642,6 +642,23 @@
       "corrected": "Corrigé.",
       "removedHint": "Nous n'en tiendrons pas compte. Si nécessaire, nous vous le demanderons plus tard.",
       "saveCorrection": "Enregistrer la correction"
+    },
+    "safety": {
+      "label": "Question de sécurité",
+      "hint": "Cette question concerne votre sécurité. Si vous avez besoin d'aide maintenant, utilisez le bouton rouge d'urgence."
+    },
+    "emergency": {
+      "button": "Urgence",
+      "buttonLong": "Besoin d'aide maintenant ? Numéros d'urgence",
+      "title": "Numéros d'urgence",
+      "close": "Fermer",
+      "danger": "Si vous ou une autre personne êtes en danger immédiat, appelez maintenant.",
+      "place": "Pour votre localisation approximative : {{country}}",
+      "unknown": "Nous n'avons pas pu savoir d'où vous vous connectez. Le 112 fonctionne dans toute l'Union européenne ; ailleurs, appelez le numéro d'urgence local.",
+      "call": "Appeler le {{number}} : {{label}}",
+      "fallbackLabel": "Urgences",
+      "privacy": "La localisation est estimée à partir de votre connexion ; nous ne conservons pas votre adresse IP.",
+      "attribution": "IP Geolocation by DB-IP"
     }
   }
 }

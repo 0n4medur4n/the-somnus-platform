@@ -11,6 +11,7 @@ import { Button } from "../../components/Button.js";
 import { ChoiceCard } from "../../components/ChoiceCard.js";
 import { ConfirmExtraction } from "./ConfirmExtraction.js";
 import { DictationField } from "./DictationField.js";
+import { isSafetyQuestion, WarningIcon } from "./EmergencyButton.js";
 
 export type AnswerBody = Omit<FunnelAnswerRequest, "key">;
 
@@ -43,6 +44,8 @@ export function StepView({ step, sessionId, busy, onAnswer, onCorrect }: StepVie
   // The app goes live on merge, before the edge and morpheo that send `plan`:
   // until then the field is absent, and Z2 asks alone as it did before.
   const plan: readonly string[] = step.plan ?? [];
+  // S1-S4 are not sleep questions: they look different (yellow, a warning sign).
+  const safety = isSafetyQuestion(step.questionId);
 
   if (step.kind === "confirm_extraction") {
     return <ConfirmExtraction step={step} sessionId={sessionId} busy={busy} onAnswer={onAnswer} />;
@@ -52,8 +55,22 @@ export function StepView({ step, sessionId, busy, onAnswer, onCorrect }: StepVie
       aria-labelledby={headingId}
       data-step-key={step.key}
       data-step-type={step.type}
-      className="somnus-fade-in flex flex-col gap-5 rounded-2xl border border-somnus-muted/30 bg-somnus-surface/40 p-5 shadow-lg shadow-black/20 sm:p-7"
+      data-safety={safety ? "true" : undefined}
+      className={
+        safety
+          ? "somnus-fade-in flex flex-col gap-5 rounded-2xl border-2 border-somnus-warning bg-somnus-warning/10 p-5 shadow-lg shadow-black/20 sm:p-7"
+          : "somnus-fade-in flex flex-col gap-5 rounded-2xl border border-somnus-muted/30 bg-somnus-surface/40 p-5 shadow-lg shadow-black/20 sm:p-7"
+      }
     >
+      {safety ? (
+        <div className="flex flex-col gap-1 text-somnus-warning">
+          <p className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide">
+            <WarningIcon />
+            {t("funnel.safety.label")}
+          </p>
+          <p className="text-sm">{t("funnel.safety.hint")}</p>
+        </div>
+      ) : null}
       {step.instrument ? (
         <p className="text-sm font-medium uppercase tracking-wide text-somnus-subtle">
           {step.instrument.name}
@@ -73,7 +90,11 @@ export function StepView({ step, sessionId, busy, onAnswer, onCorrect }: StepVie
       ) : null}
       <h2
         id={headingId}
-        className="whitespace-pre-line text-lg font-semibold leading-relaxed sm:text-xl"
+        className={
+          safety
+            ? "whitespace-pre-line text-lg font-semibold leading-relaxed text-somnus-warning sm:text-xl"
+            : "whitespace-pre-line text-lg font-semibold leading-relaxed sm:text-xl"
+        }
       >
         {step.text}
       </h2>

@@ -1,6 +1,9 @@
 import { type FunnelState, UUIDv7 } from "@somnus/api-contracts";
 import { describe, expect, it } from "vitest";
-import { ACTOR_ID_HEADER } from "../../src/infrastructure/internal-clients/headers.js";
+import {
+  ACTOR_ID_HEADER,
+  PLACE_HEADER,
+} from "../../src/infrastructure/internal-clients/headers.js";
 import { FunnelProxyService, withoutPanel } from "../../src/modules/funnel/funnel.service.js";
 import type { ActorResolver } from "../../src/modules/sessions/actor-resolver.service.js";
 import type { SessionRecord } from "../../src/modules/sessions/session.service.js";
@@ -98,6 +101,17 @@ describe("FunnelProxyService", () => {
     expect(morpheo.requests[0]?.headers[ACTOR_ID_HEADER]).toBeUndefined();
     expect(result.step?.panel).toBeNull();
     expect(identity.requests).toHaveLength(0);
+  });
+
+  it("sends Morpheo the place as codes, and nothing when there is none", async () => {
+    const placed = setup([]);
+    await placed.service.create(undefined, { consentGiven: true }, false, "c1", "ES-CT");
+    expect(placed.morpheo.requests[0]?.headers[PLACE_HEADER]).toBe("ES-CT");
+
+    const unplaced = setup([]);
+    await unplaced.service.create(SESSION, { consentGiven: true }, false, "c1");
+    expect(unplaced.morpheo.requests[0]?.headers[PLACE_HEADER]).toBeUndefined();
+    expect(unplaced.morpheo.requests[0]?.headers[ACTOR_ID_HEADER]).toBe(ACTOR);
   });
 
   it("makes a signed-in person's interview theirs by forwarding the actor", async () => {

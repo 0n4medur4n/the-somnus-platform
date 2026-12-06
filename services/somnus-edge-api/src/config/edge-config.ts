@@ -209,6 +209,9 @@ export const EdgeConfigSchema = z
     // local dev and tests, where photos live in memory; a production process with
     // it unset refuses photo uploads rather than keeping them in memory.
     PROFILE_PHOTOS_BUCKET: z.string().min(3).max(63).optional(),
+    // The IP geolocation database for the emergency numbers (ADR 0033). The image
+    // carries it at the default path; unset elsewhere means "not placed" (112).
+    GEOIP_DB_PATH: z.string().min(1).optional(),
     // Where a sign-in link lands: the app's callback route. The emailed link points
     // here directly (not at Firebase's handler), with only the one-time code.
     SIGN_IN_CALLBACK_URL: z.string().url().default("http://localhost:5173/auth/callback"),

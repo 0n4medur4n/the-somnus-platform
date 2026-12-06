@@ -141,6 +141,10 @@ def _validate_condition(cond: Mapping[str, Any], artifact: FunnelArtifact, where
         if cond["safety"] not in _SAFETY:
             raise FunnelArtifactError(f"{where}: unknown safety question {cond['safety']!r}")
         return
+    if "resource" in cond:
+        if cond["resource"] not in _RESOURCE_SLOTS:
+            raise FunnelArtifactError(f"{where}: unknown resource {cond['resource']!r}")
+        return
     if "branch" in cond:
         if cond["branch"] not in artifact.engine["branch_order"]:
             raise FunnelArtifactError(f"{where}: unknown branch {cond['branch']!r}")
@@ -290,7 +294,11 @@ class Selector:
 
     def _resources(self, text: str) -> str:
         for slot in _RESOURCE_SLOTS:
-            text = text.replace(f"{{{slot}}}", self.resources[slot])
+            # A place may have no such resource (no official crisis line): the
+            # phrases that name it are chosen only when it exists ("resource").
+            value = self.resources.get(slot)
+            if value:
+                text = text.replace(f"{{{slot}}}", value)
         return text
 
     def draft(self, draft_id: str) -> str:
@@ -318,6 +326,8 @@ class Selector:
             return iv.branch_open(cond["branch"])
         if "safety" in cond:
             return iv.safety(cond["safety"]) == "si"
+        if "resource" in cond:
+            return bool(self.resources.get(cond["resource"]))
         value = iv.value(cond["q"])
         if "has" in cond:
             return isinstance(value, list) and cond["has"] in value
