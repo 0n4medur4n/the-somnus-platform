@@ -174,6 +174,10 @@ module "run_edge_api" {
   service_name          = "somnus-edge-api"
   service_account_email = module.sa_edge_api.email
   public                = true
+  # The IP-to-place database for the emergency numbers (ADR 0033) is about
+  # 125 MB in memory once the first interview loads it, plus the file cache:
+  # the edge measured 82% of 512 MiB with it. 1 GiB leaves room under load.
+  memory = "1Gi"
   env_vars = {
     LOG_LEVEL          = "info"
     LOG_FORMAT         = "json"

@@ -64,8 +64,32 @@ separate approval.
   (about 165 MB) once the first interview of an instance starts.
 - The database is refreshed with every edge image build (monthly file, previous
   month as fallback). A build fails if neither downloads.
-- **Pending (legal):** the DPIA and the privacy texts must say that the IP is
-  read, only in memory, to choose the emergency numbers, and that the country
-  and region codes are kept with the interview.
+- The privacy texts and the DPIA say it (amendment below); the legal basis is
+  marked for the legal team to confirm.
 - Adding a country is a data change to `emergency_contacts.json` with its
   official source; the loader's checks and `test_emergency.py` guard it.
+
+## Amendment — 2026-12-06 (owner): the Americas, the privacy texts, memory
+
+1. **Canada, all of Latin America and Puerto Rico** join the directory
+   (directory 1.1): CA, MX, GT, SV, HN, NI, CR, PA, CU, DO, PR, HT, CO, VE, EC,
+   PE, BO, CL, AR, UY, PY, BR. Sources: the country's own government, or, where
+   it publishes no list, another government's travel advice (GOV.UK,
+   Smartraveller). Where a country has no single number, `emergency` is the one
+   its sources confirm best (an ambulance service where reliable, else the
+   police), and the others are listed after it.
+2. **A crisis line goes into SEG-S4 only if an official source says it is free,
+   confidential and answers 24 hours**, because the approved text says so.
+   Others appear on the button only, with what is known (Colombia's 106: hours
+   depend on the department).
+3. **Numbers may start with `*`** (Chile's *4141), in the loader and the
+   contract.
+4. **Privacy texts**: consent migration 0006 adds privacy policy v5 and
+   health-data processing policy v4 in es/en/ca/fr (the IP read in memory, the
+   codes kept with the interview, the legal basis to confirm, and "call the
+   emergency number where you are" instead of "call 112"). A new health-data
+   version asks signed-in people to accept it again before their next
+   interview. The DPIA (`the-somnus-internal`, `docs/security/dpia.md`) records
+   the flow, the legal basis, the retention and the risks.
+5. **edge-api memory 1 GiB** (Terraform): with the database loaded the edge used
+   82% of 512 MiB.

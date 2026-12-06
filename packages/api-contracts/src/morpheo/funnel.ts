@@ -377,7 +377,8 @@ export const FunnelEmergencySchema = z
     contacts: z.array(
       z
         .object({
-          number: z.string().regex(/^[0-9][0-9 ]{1,15}$/),
+          // Digits and spaces; a leading "*" for short codes such as Chile's *4141.
+          number: z.string().regex(/^\*?[0-9][0-9 ]{1,15}$/),
           kind: z.enum(FUNNEL_EMERGENCY_KINDS),
           label: z.string().min(1),
         })

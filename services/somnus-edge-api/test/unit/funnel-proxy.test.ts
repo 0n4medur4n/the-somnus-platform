@@ -114,6 +114,30 @@ describe("FunnelProxyService", () => {
     expect(unplaced.morpheo.requests[0]?.headers[ACTOR_ID_HEADER]).toBe(ACTOR);
   });
 
+  it("passes the place's numbers through, a short code with an asterisk included", async () => {
+    const emergency = {
+      known: true,
+      country: "CL",
+      region: null,
+      contacts: [
+        { number: "131", kind: "emergency" as const, label: "SAMU (ambulancias)" },
+        { number: "*4141", kind: "crisis" as const, label: "Línea de prevención del suicidio" },
+      ],
+    };
+    const morpheo = makeFakeIdentityClient(() => ({
+      status: 200,
+      body: { ...state(), emergency },
+    }));
+    const identity = makeFakeIdentityClient(() => ({ status: 200, body: me([]) }));
+    const read = await serviceOf(morpheo.client, identity.client, resolver, unusedReport).get(
+      undefined,
+      "f-1",
+      false,
+      "c1",
+    );
+    expect(read.emergency?.contacts.map((contact) => contact.number)).toEqual(["131", "*4141"]);
+  });
+
   it("makes a signed-in person's interview theirs by forwarding the actor", async () => {
     const { morpheo, service } = setup([]);
     await service.create(SESSION, { consentGiven: true }, false, "c1");
