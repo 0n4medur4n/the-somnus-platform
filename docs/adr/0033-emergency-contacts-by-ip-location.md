@@ -1,0 +1,71 @@
+# ADR 0033 — Emergency numbers by the connection's place; safety questions look different
+
+- Status: Accepted (owner decision of 2026-12-06, at the clinical lead's request)
+- Date: 2026-12-06
+- Decides: §5.3 (edge-api), §5.5 (Morpheo), §13 (privacy), §20 (accessibility); ADR 0020
+
+## Context
+
+The safety questions S1-S4 looked like every other question, and the approved
+safety texts always named Spain's numbers (`{EMERGENCIA}` = 112, `{S4_extra}` =
+024). The clinical lead asked that the safety questions look different, that a
+red emergency button be always at hand, and that the numbers it gives be those
+of where the person is. The owner decided that the connection's IP decides the
+place, and that the numbers come from each place's official sources without a
+separate approval.
+
+## Decision
+
+1. **The place comes from the IP, in the edge, from a local database.** edge-api
+   reads the client IP (Fastify `trustProxy`, the address the rate limiter
+   already uses) when an interview starts and looks it up in DB-IP's free
+   "IP to City Lite" database (CC BY 4.0), built into the image at build time
+   (`scripts/fetch-geoip.mjs`, a stage of the Dockerfile). No external call per
+   request, and no load balancer: Firebase Hosting does not pass geolocation
+   headers to Cloud Run, and a Google load balancer would cost money.
+2. **Codes only.** The edge sends Morpheo `X-Somnus-Place`: an ISO 3166-1 country
+   ("FR"), in Spain the ISO 3166-2 community ("ES-CT") read from DB-IP's English
+   name, or "--" when the IP cannot be placed (private address, unknown, no
+   database). The IP is never sent, logged or stored. Morpheo stores the two
+   codes with the interview (`funnel_sessions.country`, `.region`, nullable).
+3. **The directory.** `clinical/emergency_contacts.json` lists, per country, the
+   emergency number, other official lines (health emergencies, crisis lines) and
+   for Spain the communities whose health emergency number is 061 (Ministerio de
+   Sanidad, 2022). Each number has an https official source; the loader refuses
+   a number without one, a label missing in a language, or a crisis line whose
+   safety wording does not start with its number.
+4. **The approved texts follow the place.** `{EMERGENCIA}` and `{S4_extra}` take
+   the place's values for the whole interview: the final-text check accepts them
+   as approved fragments. A place with no crisis line in the directory gets the
+   approved variant SEG-S4-112, which names only the emergency number: no text
+   promises a line that is not there. content_version 2.6.
+5. **Unknown places get 112**, which answers across the European Union and on
+   most mobile networks elsewhere, and the button says that the place could not
+   be told. An interview started before this change has no place and keeps
+   Spain's numbers, exactly as before.
+6. **The red button** shows on every screen of the interview and on its result.
+   It is full width on S1-S4 and on an urgent result. It opens the numbers as
+   `tel:` links, says the location is estimated from the connection and the IP is
+   not kept, and credits "IP Geolocation by DB-IP" (the licence's attribution).
+   With a Morpheo that predates places (no `emergency` in the state) it gives 112.
+7. **S1-S4 look different**: a yellow border and tint, a warning sign, "Safety
+   question" and yellow question text. New theme tokens `somnus-warning` and
+   `somnus-alert`, each meeting WCAG AA in the dark, light and high-contrast
+   appearances.
+
+## Consequences
+
+- An IP estimate is right about the country nearly always and fair about the
+  region; a VPN shows the VPN's place. The button is a help, not a promise: it
+  never replaces the person's own emergency number, and "--" says so.
+- A client can forge `X-Forwarded-For`; that only changes the numbers that same
+  person sees.
+- The edge image grows by about 125 MB and the edge holds the database in memory
+  (about 165 MB) once the first interview of an instance starts.
+- The database is refreshed with every edge image build (monthly file, previous
+  month as fallback). A build fails if neither downloads.
+- **Pending (legal):** the DPIA and the privacy texts must say that the IP is
+  read, only in memory, to choose the emergency numbers, and that the country
+  and region codes are kept with the interview.
+- Adding a country is a data change to `emergency_contacts.json` with its
+  official source; the loader's checks and `test_emergency.py` guard it.

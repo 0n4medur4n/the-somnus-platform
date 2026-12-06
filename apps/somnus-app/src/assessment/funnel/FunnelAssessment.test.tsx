@@ -176,6 +176,42 @@ describe("FunnelAssessment", () => {
     expect(await screen.findByRole("heading", { name: "¿S1?" })).toBeVisible();
   });
 
+  it("shows the safety questions in their own look, with the red button at its largest", async () => {
+    const user = userEvent.setup();
+    edgeMock.startFunnel.mockResolvedValue(
+      state({
+        step: step({ key: "S4@end", questionId: "S4", type: "yes_no", text: "¿S4?", unit: null }),
+        emergency: {
+          known: true,
+          country: "FR",
+          region: null,
+          contacts: [
+            { number: "112", kind: "emergency", label: "Urgences" },
+            { number: "3114", kind: "crisis", label: "3114" },
+          ],
+        },
+      }),
+    );
+    renderWithProviders(<FunnelAssessment />);
+    await startInterview(user);
+    const heading = await screen.findByRole("heading", { name: "¿S4?" });
+    expect(heading.closest("section")).toHaveAttribute("data-safety", "true");
+    expect(screen.getByText(es("funnel.safety.label"))).toBeVisible();
+    const button = screen.getByTestId("emergency-button");
+    expect(button).toHaveTextContent(es("funnel.emergency.buttonLong"));
+    await user.click(button);
+    expect(screen.getByRole("link", { name: /3114/ })).toHaveAttribute("href", "tel:3114");
+  });
+
+  it("keeps the red button on an ordinary question, and the question in its usual look", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<FunnelAssessment />);
+    await startInterview(user);
+    const heading = await screen.findByRole("heading", { name: "¿Qué edad tiene?" });
+    expect(heading.closest("section")).not.toHaveAttribute("data-safety");
+    expect(screen.getByTestId("emergency-button")).toHaveTextContent(es("funnel.emergency.button"));
+  });
+
   it("always offers «No lo sé» and «Prefiero no responder»", async () => {
     const user = userEvent.setup();
     edgeMock.answerFunnel.mockResolvedValue(state());

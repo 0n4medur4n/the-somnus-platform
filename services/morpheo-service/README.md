@@ -134,6 +134,19 @@ uv run python -m morpheo.ai.quality             # precision/recall per field aga
 uv run python -m morpheo.ai.narrative           # the 12 vignettes in narrative mode vs the full run
 ```
 
+### Emergency numbers by place (ADR 0033)
+
+The interview's state carries `emergency`: the phone numbers for the red button,
+from `clinical/emergency_contacts.json` (official sources only; the loader
+refuses a number without an https source or a label in each language). The
+place is the `X-Somnus-Place` header the edge sends when an interview starts
+(codes only, never an IP), stored in `funnel_sessions.country` / `.region`.
+The approved texts' `{EMERGENCIA}` and `{S4_extra}` take that place's numbers;
+where there is no crisis line, S4 uses SEG-S4-112 and names only the emergency
+number. Unknown place (`--`): 112. No header, or an interview from before the
+migration `b4d2f6a8c1e3`: Spain's numbers, as before. Deploy order: edge first
+(it sends a header an older Morpheo ignores), migration, then Morpheo.
+
 ## Local development
 
 ```bash

@@ -270,6 +270,10 @@ class FunnelSession(Base):
     # The language it is held in, fixed when it starts: questions, result and
     # report all read in it (owner decision 2026-11-21).
     locale: Mapped[str] = mapped_column(String(8), nullable=False, server_default="es")
+    # Where it is held from, as the edge read it from the IP when it started (ADR
+    # 0033): ISO codes only, never the IP. None: started before places existed.
+    country: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    region: Mapped[str | None] = mapped_column(String(8), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, server_default=func.now()
     )

@@ -259,6 +259,24 @@ class FunnelOwnSessionsDTO(ContractModel):
     sessions: list[FunnelOwnSessionDTO]
 
 
+FunnelEmergencyKind = Literal["emergency", "health", "crisis"]
+
+
+class FunnelEmergencyContactDTO(ContractModel):
+    number: str
+    kind: FunnelEmergencyKind
+    label: str
+
+
+class FunnelEmergencyDTO(ContractModel):
+    """The red button's numbers (ADR 0033): the place's, or 112 where it is unknown."""
+
+    known: bool
+    country: str | None
+    region: str | None
+    contacts: list[FunnelEmergencyContactDTO]
+
+
 class FunnelStateDTO(ContractModel):
     session_id: str
     status: FunnelStatus
@@ -272,6 +290,8 @@ class FunnelStateDTO(ContractModel):
     # The language the interview is held in; its questions, result and report
     # read in it.
     locale: FunnelLocale | None = None
+    # The red emergency button's numbers, from the interview's place (ADR 0033).
+    emergency: FunnelEmergencyDTO | None = None
 
 
 class FunnelCreateRequestDTO(ContractModel):

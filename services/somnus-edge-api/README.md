@@ -169,6 +169,7 @@ startup:
 | `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_MS` | `100` / `60000` | Global, keyed by client IP; `/health/live` counts too. Nothing in terraform, the deploy workflows or compose overrides these, so the defaults **are** the deployed limit. The Playwright stack raises `RATE_LIMIT_MAX` for itself (`scripts/e2e-stack.mjs`) because the whole suite shares one IP; `tests/e2e-rate-limit.test.ts` fails if that harness value ever stops diverging from this default. |
 | `BODY_LIMIT_BYTES` | `65536` | |
 | `PROFILE_PHOTOS_BUCKET` | (unset) | Private bucket for profile photos (ADR 0018). Unset: in memory locally; a production process refuses uploads. |
+| `GEOIP_DB_PATH` | `/app/geoip/dbip-city-lite.mmdb` | The IP-to-place database for the emergency numbers (ADR 0033), built into the image. Missing or unreadable: every interview is placed as `--` (112), with one warning; never an error. |
 
 ## Tests
 
@@ -217,6 +218,21 @@ docker build -t somnus-edge-api:dev -f services/somnus-edge-api/Dockerfile .
 ```
 
 Multi-stage, non-root `somnus` user, `node:24-alpine`.
+
+The `geoip` stage downloads DB-IP's free "IP to City Lite" database
+(`scripts/fetch-geoip.mjs`: this month's file, or last month's early in a month)
+and the runtime image holds it at `/app/geoip/dbip-city-lite.mmdb` (about 125 MB).
+Licence CC BY 4.0: wherever the place is used, the app credits "IP Geolocation by
+DB-IP" with a link to https://db-ip.com. The build fails if no file downloads.
+
+### The place of an interview (ADR 0033)
+
+When an interview starts, `PlaceResolver` reads the client IP (Fastify
+`trustProxy`) in the local database and forwards only codes to Morpheo as
+`X-Somnus-Place`: `ES-CT` (Spain by community, matched from DB-IP's English
+name), `FR` (any other country), or `--` (not placed). The IP is never sent,
+logged or stored. The database loads on the first interview of an instance, not
+at boot.
 
 ## Build plan
 

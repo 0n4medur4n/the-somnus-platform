@@ -380,7 +380,12 @@ def build(
         summary=_summary(artifact, catalogue, iv),
         steps=steps,
         help_sentences=help_sentences,
-        resources=tuple(Resource(code, str(resources[code])) for code in raw["ayuda"]["recursos"]),
+        # The place's numbers; a resource the place lacks (no crisis line) is not listed.
+        resources=tuple(
+            Resource(code, str(resources[code]))
+            for code in raw["ayuda"]["recursos"]
+            if resources.get(code)
+        ),
         limits=tuple(raw["limites"]["frases"]),
         sources=tuple(items[n] for n in sorted(numbers)),
         professional=Professional(

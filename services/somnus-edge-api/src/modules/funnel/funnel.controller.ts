@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   HttpCode,
+  Ip,
   Param,
   Post,
   Query,
@@ -21,6 +22,7 @@ import {
 } from "@somnus/api-contracts";
 import type { FastifyReply } from "fastify";
 import { CorrelationId } from "../../common/interceptors/correlation-id.decorator.js";
+import { PlaceResolver } from "../../infrastructure/geolocation/place-resolver.js";
 import { CurrentSession } from "../sessions/current-session.decorator.js";
 import { OptionalSessionGuard } from "../sessions/optional-session.guard.js";
 import { SessionGuard } from "../sessions/session.guard.js";
@@ -45,7 +47,10 @@ const wantsPanel = (panel: string | undefined) => panel === "1" || panel === "tr
 @Controller({ path: "v1/funnel" })
 @UseGuards(OptionalSessionGuard)
 export class FunnelController {
-  constructor(private readonly funnel: FunnelProxyService) {}
+  constructor(
+    private readonly funnel: FunnelProxyService,
+    private readonly places: PlaceResolver,
+  ) {}
 
   @Get("config")
   @ApiOperation({ summary: "Which assessment flow the app runs (v1 or v2)." })
@@ -58,10 +63,14 @@ export class FunnelController {
   create(
     @CurrentSession() session: SessionRecord | undefined,
     @Body() body: FunnelCreateDto,
+    @Ip() ip: string | undefined,
     @Query("panel") panel?: string,
     @CorrelationId() correlationId?: string,
   ): Promise<FunnelState> {
-    return this.funnel.create(session, body, wantsPanel(panel), correlationId);
+    // The emergency numbers follow the place of the connection (ADR 0033): only
+    // the codes go on to Morpheo; the IP stays here and is not kept.
+    const place = this.places.resolve(ip);
+    return this.funnel.create(session, body, wantsPanel(panel), correlationId, place);
   }
 
   @Get("sessions")

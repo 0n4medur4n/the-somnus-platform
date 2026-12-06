@@ -642,6 +642,23 @@
       "corrected": "Corrected.",
       "removedHint": "We won't use it. If it's needed, we'll ask you later.",
       "saveCorrection": "Save correction"
+    },
+    "safety": {
+      "label": "Safety question",
+      "hint": "This question is about your safety. If you need help now, use the red emergency button."
+    },
+    "emergency": {
+      "button": "Emergency",
+      "buttonLong": "Need help now? Emergency numbers",
+      "title": "Emergency numbers",
+      "close": "Close",
+      "danger": "If you or someone else is in immediate danger, call now.",
+      "place": "For your approximate location: {{country}}",
+      "unknown": "We could not tell where you are connecting from. 112 works across the European Union; outside it, call the local emergency number.",
+      "call": "Call {{number}}: {{label}}",
+      "fallbackLabel": "Emergencies",
+      "privacy": "Your location is estimated from your connection; we do not keep your IP address.",
+      "attribution": "IP Geolocation by DB-IP"
     }
   }
 }
