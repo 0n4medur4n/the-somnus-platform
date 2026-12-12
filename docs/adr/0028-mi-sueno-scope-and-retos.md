@@ -9,16 +9,17 @@
 ## Context
 
 Mi Sueño is the wellness area of Morpheo for adults (Addendum B, owner Orlando). Addendum B
-(owner's checkout of the build plan, not yet in `origin/main`) lists the decisions D1 to D11 and
-T1 to T10 and the open points. Its ADR is still pending: this file did not exist, so it is started
+(owner's checkout of the build plan, not yet in `origin/main`) lists the decisions D1 to D12 and
+T1 to T12 (D12, T11 and T12 added 2026-12-12) and the open points; it is the source of truth for Mi Sueño (T12). Its ADR is still pending: this file did not exist, so it is started
 here with the Retos section only. Orlando's decisions of 2026-11-10 and 2026-11-11 on the first draft are applied below.
 
-## Rest of the scope (not written in this draft)
+## Rest of the scope
 
-The other B1 sections are still to be written and approved by Orlando: the sixth service and the
-amendment of §2 and ADR 0010 (T1), notes and Cloud KMS (T3), offline base (T4), web push and the
-diary reminder (T5, B4), the REF/TIP catalogue and rules (B.3), privacy and deletion (T8), Apolo (T6).
-Retos depends on every one of them and invents none. Where this section needs one of them, it says so.
+Written in their own ADRs (2026-12-12): the sixth service and the amendment of §2 and ADR 0010 (T1) in
+ADR 0034; notes and Cloud KMS (T3), consent, DPIA, export and deletion (T8) in ADR 0035; the offline
+base (T4), the receive order, device encryption, web push and the diary reminder (T5, B4) in ADR 0036.
+Not written yet: the REF/TIP catalogue and rules (B.3) and Apolo (T6). Retos depends on these and invents
+none. Where this section needs one of them, it says so. Addendum B is the source of truth (T12).
 
 ## Retos
 
@@ -43,7 +44,8 @@ personal badge at the end, so that using Mi Sueño every day feels rewarding and
 | `reviewDate`, `reviewer` | annual review date; reviewer `Orlando`. An item past its review date is not offered |
 
 - `completion` is data that selects one of a **closed list of evaluators in code**, never an
-  expression or script (no `eval`: the app's CSP forbids it, see `docs/security/hosting-headers.md`).
+  expression or script (no `eval`: the app's CSP forbids it, Report-Only today and enforced later, and
+  the rule holds in both modes; see `docs/security/hosting-headers.md` and ADR 0036 §7).
   First list, from the draft RET-01 to RET-06: `days_with_morning_entry`, `wake_time_within_usual`,
   `last_caffeine_gap_hours`, `habit_done`, `routine_done`. A new kind needs code, tests and a pull request.
 - **RET-07 (read in Apolo) is removed from the catalogue** (Orlando, 2026-11-10). A reading goal is a usage
@@ -80,12 +82,17 @@ personal badge at the end, so that using Mi Sueño every day feels rewarding and
   shared packages free of business rules.
 - The **service is the authority**: it recomputes from the person's synced logs. The device value is
   provisional and is replaced by the service's answer.
+- **Days computed on the device are shown as "pending sync"** (Orlando, 2026-12-12; ADR 0036 §5). They
+  are visibly different from counted days, are never added to the progress count, and **count only when
+  the service confirms them**. **A badge appears only after the service confirms it**: the device never
+  shows a badge, a completion animation or a completed state on its own. **A pending day that the service
+  never confirms disappears quietly**, with no failure message.
 - **The service recompute can only add counted days, never remove them.** It evaluates the days it has
   not counted yet and inserts a row only where none exists for that instance and date. It never updates
   or deletes a row. If a diary entry is later edited or deleted, or an evaluator would now answer
-  differently, the days already counted stay. A day the device showed as provisional and the service
-  never confirms simply does not appear in the service's answer; no day the service has counted is ever
-  taken back.
+  differently, the days already counted stay. A day the device showed as pending sync and the service
+  never confirms simply does not appear in the service's answer and leaves the screen quietly; no day the
+  service has counted is ever taken back.
 - A day belongs to the local date of the morning entry (not of the time it was logged), so a late entry
   still counts inside the window. While the Reto is frozen no day is counted, and what that means for
   entries that sync late is decided in section 6.
@@ -97,8 +104,9 @@ personal badge at the end, so that using Mi Sueño every day feels rewarding and
 
 ### 3. Ending a Reto
 
-- It completes the moment the counted days reach `daysRequired`: state `completed`, one badge, and it ends
-  (rule 8). Nothing starts by itself afterwards.
+- It completes the moment the days counted by the service reach `daysRequired`: state `completed`, one
+  badge, and it ends (rule 8). Pending days on the device never complete a Reto, and the badge is shown
+  only after the service has confirmed it. Nothing starts by itself afterwards.
 - If the window ends first, there is **no badge** and the person sees a neutral text with no failure wording
   (the text is content that Orlando approves). They may extend it **once by 7 days** (`extension_used`; the 7 to
   14 range applies to the catalogue duration, not to the extension) or choose another Reto. If they choose
@@ -121,19 +129,20 @@ these tables.
   of a diary entry never removes a counted day, and the service recompute only inserts (section 2).
 - The in-therapy flag stays where B4 defines it (yes or no only, B.5). Retos never stores when it was set.
 - Idempotency: every write from the device carries a client-generated key; the service keeps the keys it
-  has processed (the offline base of B2).
+  has processed (ADR 0036 §2, built in B2).
 - Retos has no reminder table and no push text: see rule 7.
 - Export includes these tables; account deletion erases them (T8, ADR 0025); both have tests (rule 9).
 
 ### 5. Offline
 
-- The device computes progress from the local logs so the person sees it at once, and queues the writes.
-- The service confirms with idempotency keys and returns the authoritative state, which replaces the local one.
+- The device computes progress from the local logs so the person sees it at once, shown as "pending
+  sync" (section 2), and queues the writes.
+- The service confirms with idempotency keys and returns the authoritative state, which replaces the local
+  one. Only confirmed days count and only a confirmed badge is shown.
 - While the device itself has the in-therapy flag set it counts no new day locally. The flag change is a
   queued write like any other and keeps its place in the device's queue (section 6).
-- Device copies are removed on sign-out and on account deletion (T4, T8). Whether the local copy of the
-  in-therapy flag and of Reto state needs the same non-exportable key as notes is part of the device
-  encryption design (open point B.8).
+- Device copies are removed on sign-out and on account deletion (T4, T8). The local copy of the
+  in-therapy flag and of Reto state is encrypted with the same non-exportable key as notes (ADR 0036 §3).
 
 ### 6. Pause
 
@@ -146,7 +155,7 @@ these tables.
   evaluated for a Reto: not then, and not after the person clears the flag or after any recompute.
 - **Entries that sync late, with no therapy date stored: decided by the service's receive order, not by
   the date of the entry.** The service gives every log entry an increasing position in its own receive
-  order when it stores it (a counter per person; the offline base of B2 provides it, or B2 adds it).
+  order when it stores it (a counter per person over every write, defined in ADR 0036 §4 and built in B2).
   `receive_mark` is the position up to which entries have been dealt with. While frozen it does not move.
   When the flag is cleared, `receive_mark` is set to the highest position at that moment, so every entry
   received during the freeze stays behind it and is never counted, and only entries received after the
@@ -193,7 +202,7 @@ Every guard below is mutation-tested: break the code on purpose, show the test f
 | 1 | Behaviour goals only: never hours slept, quality, ratings, efficiency or any score; no promised health effect; no goal about using Apolo | The schema accepts only the closed list of kinds. Evaluators run against an entry wrapped so that reading a rating, duration, efficiency or note throws. A scanner checks every RET text and badge sentence in the four locales against the forbidden-phrase list in `docs/product/mi-sueno/` (kept in Mi Sueño, not taken from Morpheo's claims registry, D1). Its content belongs to the regulatory wording, which is open (open point 1) and is not drafted here |
 | 2 | A schedule goal never leads to fewer than 7 h in bed | One function `timeInBedFloor` with the 7 h floor, shared with TIP-H01. Property test: a schedule Reto is offered only if typical time in bed minus the Reto's tolerance is at least 7 h. Bedtime targets can only come from that function. **Single exception to "no Reto is selected by how the person slept":** the eligibility function takes typical time in bed and nothing else (a type test: no rating, duration slept, efficiency, awakening or note field), only schedule Retos pass through it, and it only removes. Contract test: the offer list has no reason field, and a Reto hidden for its time in bed gives a list identical in shape to one hidden for its review date |
 | 3 | Pause on therapy, resume where left, nothing lost | Property test on any sequence of days with pause and resume: counted days and remaining days are unchanged by the pause. While flagged: the offer list is empty and `start` is refused. No therapy date is stored. **No day counted while frozen, by receive order:** an entry received while frozen is never counted, not after the clear and not after a recompute; queue [set, entry, clear] counts nothing for the entry, queue [entry, set] counts it; entries logged on a device after it set the flag offline are not counted; a device offline across the whole pause that syncs after the clear is counted by local date (pinned, section 6). `receive_mark` is a position and no date column exists in the Retos tables (schema test) |
-| 4 | Accumulated days only: no streaks, no reset, no loss, no failure message; counted days are append-only | Property test: for any sequence of daily logs, and any edit or deletion of an entry, the count never decreases. **The service recompute only adds:** running it again, or after an entry is edited or deleted, leaves every existing row byte-identical and can only insert new ones; mutation: make it delete a row and the test fails. The repository exposes no update or delete of `reto_days` except erasure. No field, type or i18n key named streak, consecutive, lost or failed. Rendering a missed day produces no negative copy. The end-without-days text has no failure wording |
+| 4 | Accumulated days only: no streaks, no reset, no loss, no failure message; counted days are append-only; device days are "pending sync" until confirmed | **Pending sync:** a day computed on the device is shown as pending and is not in the count; a badge never shows before the service confirms it, even when local days reach the target (mutation: show the badge from the local count and the test fails); a pending day the service never confirms disappears with no message (ADR 0036 test 11). Property test: for any sequence of daily logs, and any edit or deletion of an entry, the count never decreases. **The service recompute only adds:** running it again, or after an entry is edited or deleted, leaves every existing row byte-identical and can only insert new ones; mutation: make it delete a row and the test fails. The repository exposes no update or delete of `reto_days` except erasure. No field, type or i18n key named streak, consecutive, lost or failed. Rendering a missed day produces no negative copy. The end-without-days text has no failure wording |
 | 5 | One active Reto at a time, besides the limit of 3 active habits | Unique key on (`user`, `active_slot`), where `active_slot` is 1 while active or frozen and null otherwise. Concurrency test: two simultaneous starts give one instance. A habit-linked Reto is not offered if its habit is not active |
 | 6 | Only reward: a personal badge with a short factual sentence of day counts; none if the days were not reached | Contract test: no `points`, `level`, `score`, `rank`, `leaderboard` field in any schema or table. Badge sentence placeholders are only the day count. A `closed` instance has no badge. Badges are readable only with the person's scope. The completion animation honours `prefers-reduced-motion` (Playwright) |
 | 7 | Retos sends no reminder or push of its own. The only reminder in Mi Sueño is the B4 diary reminder, and the cap of one reminder a day applies to all of Mi Sueño | Architecture test: the Retos code imports no push or notification module and the notification catalogue has no Reto text. The cap and its test belong to the B4 reminder work. A future Reto reminder needs a new ADR and counts toward the same cap |
@@ -223,7 +232,8 @@ Every guard below is mutation-tested: break the code on purpose, show the test f
 10. **The badge example "within 20 minutes" against RET-02's 30 minutes, and measured numbers acting as a
     score:** badge sentences carry day counts only (agreed).
 11. **T4 (offline compute) against the service as authority:** the service recomputes (section 2), and only
-    adds days.
+    adds days. Days computed on the device are shown as "pending sync", count only when confirmed, and a
+    badge appears only after the service confirms it (Orlando, 2026-12-12).
 12. **Rule 3 ("nothing is lost") against "no day counted while frozen" and "no therapy date stored":** the
     freeze is decided by the service's receive order, with a position and no date (section 6). Days already
     counted are never lost; a night whose entry first arrives during the pause is not counted.
@@ -248,7 +258,8 @@ No conflict was found with D1, D3, D5, D7 (Retos extends its pause) or T1, T2, T
 - New: a catalogue folder and schema, two evaluator implementations plus shared fixtures, three tables, one
   shared 7 h guard. No new deployable, dependency or secret.
 - Retos cannot ship before: the regulatory wording is closed and the REF files exist.
-- Retos needs a per-person receive order on log entries from the offline base (B2), or B2 adds it.
+- Retos needs the per-person receive order of ADR 0036 §4, built in B2.
+- Offline, the person sees pending days, not counted ones; progress and badges never run ahead of the service.
 - A night lived before a pause whose entry first reaches the service during the pause is not counted.
 - Retos adds work to the export and to account deletion, and both have a test.
 - The guardrail is three aggregate counts and a design principle. There is no dashboard of per-person
