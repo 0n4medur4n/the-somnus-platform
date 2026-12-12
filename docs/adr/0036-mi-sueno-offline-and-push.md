@@ -24,7 +24,7 @@ and console CSP are Report-Only apart from `frame-ancestors 'none'`, and a separ
 
 - A service worker at `/sw.js` (Hosting already serves it with `no-cache` and `nosniff` on `main`)
   precaches the app shell only: HTML, hashed JS and CSS, fonts, locale files, the help screen and its
-  help data (ADR 0035 §7).
+  help data (ADR 0035 §8).
 - **It never caches `/v1/**` responses** in Cache Storage. Mi Sueño data on the device lives only in
   IndexedDB, encrypted (section 3).
 - IndexedDB (through `idb`, B.4) holds: the person's records, the provisional Reto state (ADR 0028 §5),
@@ -48,7 +48,7 @@ and console CSP are Report-Only apart from `frame-ancestors 'none'`, and a separ
   change looks like any other sync). Reads use `GET /v1/mi-sueno/state` and the export (ADR 0035).
 - `deviceId`: a random UUIDv4 created at first Mi Sueño use after sign-in, deleted at sign-out. It is not
   derived from the device. `deviceSeq`: 1, 2, 3… in the order the device wrote the items. The device also
-  holds the random device secret of ADR 0035 §5.
+  holds the random device secret of ADR 0035 §6.
 - The device sends its outbox strictly in order and removes an item only when the service answers for
   it. Each item gets one final answer: `applied`, `replayed` (already processed) or `refused` (with a
   stable error code). A refused item is final too; the device moves on.
@@ -68,7 +68,7 @@ and console CSP are Report-Only apart from `frame-ancestors 'none'`, and a separ
   routines, notes, **the local copy of the in-therapy flag, the local Reto state**, settings and the
   outbox. IndexedDB keys and indexes contain only opaque ids and the local date; everything else is
   inside the ciphertext. Random 96-bit nonce per record; the authenticated data binds the store, the
-  record id and the person. The only plain item is the help place code (ADR 0035 §7).
+  record id and the person. The only plain item is the help country choice (ADR 0035 §8).
 - What it gives: no script can export the key (a script injected into the page could still use it while
   it runs), and deleting the key makes any leftover record unreadable. What it does not give: protection
   against someone using the unlocked device, or holding a full copy of the browser profile.
@@ -107,20 +107,58 @@ increasing per person, assigned by the service. **It is never a date** and is ne
 
 ### 5. Days computed on the device: "pending sync"
 
+**Decided (Orlando, 2026-12-12):**
+
 - The device may compute Reto days from its local logs so the person sees them at once, but it shows them
   as **"pending sync"**, visibly different from counted days. **They count only when the service
-  confirms them** (ADR 0028 §2). The progress number is the service's count; pending days are shown
-  beside it, never added to it.
+  confirms them** (ADR 0028 §2). **A pending day never counts toward progress or a badge:** the progress
+  number is the service's count, and pending days are shown beside it, never added to it.
 - **A badge appears only after the service confirms it.** The device never shows a badge, a completion
   animation or a completed state on its own.
-- **A pending day that the service never confirms disappears quietly**, with no failure message, no
-  notice and no wording about loss when the service's answer replaces the local state.
+- **A valid day is retried until it is confirmed and never disappears** while it is waiting.
+- **A day the service rejects for a stated reason must never have been shown as counted.** Pending is not
+  counted, so this holds by construction; no screen may present a pending day as counted.
+- **No failure message.** No new user-facing message is added for any case below; the existing rule "a
+  missed day shows no failure message" stays.
 - The same applies to any other figure the device computes before sync: it is provisional until the
   service's answer replaces it.
 
+**The cases in which the service may not confirm a day the device showed as pending** (closed list; a new
+case needs a change to this ADR):
+
+| # | Case | What the service does | Kind |
+|---|---|---|---|
+| P1 | The write has not reached the service yet: offline, or still in the outbox | Nothing yet | Valid, waiting |
+| P2 | Transient failure: network error, timeout, 5xx, rate limit (429), expired session (401 while the device still exists, ADR 0035 §6) | Nothing applied | Valid, waiting |
+| P3 | `deviceSeq` gap: an earlier item of the same device has not arrived | Refuses the item until the earlier one is sent (section 2) | Valid, waiting |
+| P4 | The entry is received while the in-therapy flag is set: set on another device, or a stale clear from this device was refused (section 4) | Stores the entry, never counts it (ADR 0028 §6) | Not counted, by rule |
+| P5 | The Reto is not active on the service for that day: completed or closed elsewhere, another Reto started on another device (one active slot), or the window already ended by the service's dates | Stores the entry, counts nothing for that instance | Not counted, by rule |
+| P6 | The Reto start made on the device is refused: the flag is set, or another Reto already holds the active slot | Refuses the start with a stable code | Rejected, stated reason |
+| P7 | The entry the day depends on was deleted or edited (on this or another device) before the service evaluated it, so the service's evaluator answers no | Counts nothing for that day | Not counted, by rule |
+| P8 | The device's evaluator and the service's evaluator disagree (a defect, or a different catalogue version) | Counts what the service's evaluator says | Not counted, by rule |
+| P9 | The item fails the service's validation (it should not: the device validates with the same Zod schema before queueing) | Refuses the item with a stable code | Rejected, stated reason |
+| P10 | The local data is wiped before sync: sign-out confirmed offline, another person signs in, or Safari clears storage (section 1) | Never receives it | Lost with the device data (the person was shown the count of unsaved changes, where possible) |
+
+**Proposed behaviour, for Orlando to decide (PROPOSAL, not decided):**
+
+- *P1 to P3 (valid, waiting):* the day stays shown as pending, the item stays in the outbox and is retried
+  (on open, on going online, after each write, with back-off), and the day never disappears. Nothing else
+  is shown.
+- *P4 to P9 (not counted by rule, or rejected with a stated reason):* when the service's answer replaces
+  the local state, the pending marker for that day is removed and the screen shows the service's state
+  (for P4 and P6 the paused Reto, for P5 and P6 the Reto the service has, for P9 the entry is not saved).
+  No message, no notice, no wording about loss: the day was never shown as counted.
+- *Prevention, so these cases stay rare:* the device shows a day as pending only if its local validation
+  passed with the same schema, it knows of no freeze, its Reto instance is active, and its catalogue
+  version equals the instance's pinned version (P4, P5, P8, P9). P8 is a defect: the shared conformance
+  fixtures (ADR 0028 §2) must catch it before release; nothing about it is logged per person.
+- *P10:* as section 1 (the count of unsaved changes before a confirmed sign-out; nothing after a wipe).
+
 ### 6. Web push: the diary reminder
 
-- **One reminder a day for all of Mi Sueño:** the diary reminder only (ADR 0028 rule 7). Reminder
+- **The person gets at most one reminder per day for all of Mi Sueño.** It is the diary reminder, and
+  there is no other reminder in Mi Sueño (ADR 0028 rule 7). "Every 15 minutes" (below) is only how often
+  the scheduler looks for reminders that are due; it never means more than one reminder a day. Reminder
   settings per person (UP-01, UP-11): on or off, a local time, a time zone, and the local date of the last
   reminder sent. The dispatch sets that date in the same transaction that decides to send, so a second run
   on the same day sends nothing. One reminder per person per day, delivered to each of that person's
@@ -145,10 +183,11 @@ increasing per person, assigned by the service. **It is never a date** and is ne
 - **iPhone:** push works only when the app is added to the Home Screen. On iOS in a browser tab, the
   settings show how to add it instead of asking for permission. Checked by hand (T9 checklist).
 - **Schedule (decided, option A, corrected to B.4):** Cloud Scheduler, with its own identity, calls the
-  edge route `/internal/v1/reminders/dispatch` **every 15 minutes**; the edge verifies the token and
-  relays to the wellness service, which stays invocable by the edge only (ADR 0034 §2). Reminder times are
-  on a 15-minute grid, in the person's time zone (D12: any country). This is a functional job, not a
-  warm-up.
+  edge route `/internal/v1/reminders/dispatch` **every 15 minutes to look for reminders that are due**;
+  the edge verifies the token and relays to the wellness service, which stays invocable by the edge only
+  (ADR 0034 §2). Each run sends only the reminders whose time has come and whose person has had none that
+  local day. Reminder times are on a 15-minute grid, in the person's time zone (D12: any country). This is
+  a functional job, not a warm-up.
 
 ### 7. Service worker registration and the CSP
 
@@ -174,7 +213,7 @@ Every guard marked (M) is mutation-tested. Playwright runs in Chromium, WebKit a
 | # | Rule | Test |
 |---|---|---|
 | 1 | Shell offline, data never in Cache Storage | E2E offline: the app opens, the week loads (UP-06) and an entry is logged. Cache Storage contains no `/v1/` URL (M: add a `/v1` runtime route and the test fails) |
-| 2 | Local data encrypted, key non-extractable | Unit: `exportKey` on the stored key throws; every IndexedDB value outside ids, the local date and the help place code is ciphertext, including the flag and Reto state (M: write one store in clear) |
+| 2 | Local data encrypted, key non-extractable | Unit: `exportKey` on the stored key throws; every IndexedDB value outside ids, the local date and the help country choice is ciphertext, including the flag and Reto state (M: write one store in clear) |
 | 3 | Sign-out and person change wipe | E2E: after sign-out, no Mi Sueño database and no key; with a non-empty outbox offline, the count is shown and nothing is wiped without confirmation; another person's sign-in wipes the first person's data |
 | 4 | Idempotent sync | Integration: the same item twice gives one effect and `replayed`; a gap in `deviceSeq` is refused; an item below the high-water mark after its key was dropped gives `replayed` (M: skip the key check) |
 | 5 | One write route; no kind in logs | Route table test: exactly one Mi Sueño write route. Log test: a flag change produces a request log line identical in shape to a diary write |
@@ -183,8 +222,8 @@ Every guard marked (M) is mutation-tested. Playwright runs in Chromium, WebKit a
 | 8 | Device order across offline queues | Integration: queue [set, entry, clear] → positions in that order, entry inside the freeze; [entry, set] → entry before the freeze and counted (ADR 0028); a replay keeps its first position |
 | 9 | Two devices | Integration: A sets, B's queued entries after it fall inside the freeze; B offline across the pause syncs after the clear → after the clear (pins ADR 0028 §6 (b)) |
 | 10 | Stale flag changes | Integration: a stale set is applied; a stale clear is refused and the flag stays set; following items of that queue fall inside the freeze (M: apply stale clears) |
-| 11 | Pending sync | Unit and E2E offline: a locally computed day shows as "pending sync" and is not in the progress count; a badge never shows before the service confirms it, even when local days reach the target (M: show the badge from the local count); when the service's answer lacks a pending day, the day disappears and no message or failure wording is shown (a scan of the rendered text) |
-| 12 | One reminder a day, no health data | Integration: two dispatch runs on the same local day send once; a person with two devices gets one reminder with one topic. Payload test: the payload is exactly the message key schema; a scan of the reminder text in four locales finds no number and no field of person data (M: add a field to the payload). Architecture: Retos imports no push module (ADR 0028 rule 7) |
+| 11 | Pending sync | Unit and E2E offline: a locally computed day shows as "pending sync" and is not in the progress count; a badge never shows before the service confirms it, even when local days reach the target (M: show the badge from the local count). One test per case P1 to P10: for P1 to P3 the day stays pending across restarts and is retried until confirmed (M: drop the item after N failures, or on a 5xx); for P4 to P9 no screen ever showed the day as counted, and no message or failure wording appears (a scan of the rendered text) |
+| 12 | At most one reminder a day, no health data | Integration: 96 dispatch runs (every 15 minutes) over one local day send at most one reminder per person; two runs at the same due time send once (M: drop the last-sent-date check); a person with two devices gets one reminder with one topic. Payload test: the payload is exactly the message key schema; a scan of the reminder text in four locales finds no number and no field of person data (M: add a field to the payload). Architecture: Retos imports no push module (ADR 0028 rule 7) |
 | 13 | Dead subscriptions removed | Integration with a fake push service: 410 deletes the subscription |
 | 14 | Permission only on a tap; iPhone | E2E: no permission prompt on load. Manual iPhone checklist: Home Screen install, permission, reminder received, tap opens the diary |
 | 15 | No inline script; CSP holds in both modes | Build test: `index.html` has no inline `<script>`. E2E with a `securitypolicyviolation` listener under the current Report-Only header: zero violations. **E2E in enforced mode:** the same suite with the policy sent as `Content-Security-Policy` (enforcing): service worker registers, offline works, push subscription works, drag and the calendar render, zero violations (M: add an inline registration script and the enforced test fails) |
@@ -221,6 +260,14 @@ Every guard marked (M) is mutation-tested. Playwright runs in Chromium, WebKit a
 - Device key: option A, local non-exportable key only. Stale flag change: option A, stale set applied and
   stale clear refused. Schedule: option A, every 15 minutes (through the edge, B.4). Web Push: option A, an
   established library after the review in section 6.
+
+## Open points for Orlando
+
+1. **Behaviour for the pending-day cases P1 to P10 (section 5).** A) The proposal in section 5: valid
+   days stay pending and are retried until confirmed; days not counted by rule or rejected leave the
+   screen quietly when the service's state arrives; the device shows a day as pending only under the four
+   prevention conditions. B) The same, except that for P4 to P9 the pending marker stays visible (never
+   counted) until the Reto ends, and then leaves quietly.
 
 ## Consequences
 

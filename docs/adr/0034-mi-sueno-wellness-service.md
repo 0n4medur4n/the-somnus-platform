@@ -42,6 +42,33 @@ So the separate production environment reported on 2026-12-11 is not visible in 
 `app.thesomnus.com`, the live client platform, is served by `dev`. Cloud state was not read (no
 credentials used); if production exists in the cloud, it was created outside this repository.
 
+### What "staging" is in the repository (checked 2026-12-12 on `origin/main`, read-only)
+
+- `infrastructure/terraform/environments/staging/terraform.tfvars.example`: `project_id =
+  "the-somnus-staging"` (line 5), `firebase_project_id = "the-somnus-staging-fb"` (line 8), `env =
+  "staging"` (line 13), Hosting sites `the-somnus-staging`, `the-somnus-staging-app`,
+  `the-somnus-staging-admin` (lines 17-19). `staging/main.tf` (lines 4-28) only calls
+  `modules/environment`; `staging/versions.tf` (lines 28-30) keeps its state in its own GCS backend,
+  prefix `terraform/state/staging`.
+- No custom domain anywhere for staging: `modules/environment` has no custom-domain resource; the only
+  custom domains are in `environments/dev/firebase-consolidation.tf` (lines 239-243). DNS lives at
+  Cloudflare, outside the repository; the dev Terraform only lists the records to add (lines 233-234,
+  258-260).
+- `.firebaserc` has no staging alias (only `default` and `dev`, both `the-somnus`). `firebase.json` has
+  no staging target.
+- CI: `terraform.yml` runs `fmt` and `validate` for `[dev, staging, production]` (line 33), never `plan`
+  or `apply`. `ci.yml` `deploy-hosting` publishes to `the-somnus` only (line 581). `deploy.yml` offers
+  only `dev` ("Only dev exists", lines 25 and 29-30), refuses any other value (line 81) and calls the
+  reusable workflow with `environment: dev` (line 224). `deploy-environment.yml` accepts `staging` as an
+  input (line 20), but nothing calls it with that value.
+- `internal/docs/runbooks/production-readiness.md` (lines 43-47, 2026-10-18): "staging / production not
+  yet applied … the GCP projects, the GCS state buckets, and billing links do not exist yet".
+
+**Mismatch:** the owner reports that staging also serves the real app today. The repository shows no
+staging deployment path, no staging domain and no evidence that staging was ever applied; it shows `dev`
+serving the real domains. Either the name "staging" refers to what the repository calls `dev`, or a
+staging environment was created and wired outside the repository. This is open point 1.
+
 ## Decision
 
 ### 1. The service
@@ -61,7 +88,7 @@ credentials used); if production exists in the cloud, it was created outside thi
   `allUsers`, no scheduler, no other service.
 - The edge calls it with an OIDC token (`packages/cloud-run-client`, audience = the wellness service
   URL). The edge only proxies: it stores nothing of Mi Sueño, logs no body, and adds no business logic.
-- **The daily reminder (ADR 0036 §5)** is started by Cloud Scheduler with its own identity, which calls
+- **The daily reminder (ADR 0036 §6)** is started by Cloud Scheduler with its own identity, which calls
   one edge route, `/internal/v1/reminders/dispatch`. The edge is public, so it verifies in code the
   Google-signed OIDC token on that route (issuer, audience = the edge URL, email = the scheduler identity)
   and refuses anything else; then it relays the call to the wellness service with its own OIDC token. The
@@ -85,7 +112,7 @@ credentials used); if production exists in the cloud, it was created outside thi
 - Every repository method takes a branded `PersonScope` (`{ userId }`) as its first argument, and every
   query filters by it (§8). There is no `findById` without scope.
 - The only code that reads across people: the aggregates module of ADR 0028 §7 (counts only, minimum
-  group size 10, no identifier) and the reminder dispatch of ADR 0036 §5 (it selects whose reminder is
+  group size 10, no identifier) and the reminder dispatch of ADR 0036 §6 (it selects whose reminder is
   due and sends a message key, nothing else).
 
 ### 5. The D1 wall
@@ -104,7 +131,7 @@ credentials used); if production exists in the cloud, it was created outside thi
 
 New resources only: a service account; the Cloud Run service (image ignored by Terraform, as the
 others); `roles/run.invoker` for the edge service account only; a scheduler identity and a Cloud
-Scheduler job that calls the edge relay route (ADR 0036 §5); Secret Manager access for the wellness DSN
+Scheduler job that calls the edge relay route (ADR 0036 §6); Secret Manager access for the wellness DSN
 and the VAPID keys (ADR 0036); Cloud KMS API, key ring and key in `europe-west3` with
 encrypter/decrypter for the wellness service account only (ADR 0035); the wellness service URL and the
 scheduler identity's email as edge environment variables. The wellness service account gets no Cloud
@@ -124,13 +151,27 @@ Storage role (ADR 0035). The `ci-run-deployer` and `ci-image-builder` identities
 - Everything new is new: database, user, secrets, service account, key ring. Nothing is renamed, moved,
   imported or migrated from another database.
 - Existing things that change: the edge (routes, a client, the reminder relay, one step in account
-  deletion, ADR 0035 §5), the consent purpose list (ADR 0035 §2), Terraform (additions plus edge variables).
+  deletion, ADR 0035 §6), the consent purpose list (ADR 0035 §2), Terraform (additions plus edge variables).
 - A Terraform plan that shows any change or destroy on an existing resource other than those edge
   variables is stopped and reported; it is not applied.
-- **Environment (decided, option A).** Test accounts first. **Nothing for Mi Sueño is created in the
-  environment that serves real users** (today `dev`, project `the-somnus`, see above) until Orlando issues
-  the numbered task for it. The environment for the test accounts is open point 1.
-- **No real user** until the DPIA, the consent purpose and these ADRs are approved (B.5).
+- **Test accounts go in the environment called staging** (Orlando, 2026-12-12), under these conditions,
+  which hold whatever open point 1 finds:
+  1. **Nothing is created until Orlando issues a numbered task**, and **no Terraform apply without
+     Orlando**: he reviews and applies every plan.
+  2. **Mi Sueño is off for everyone except the listed test accounts, decided on the server**, not only
+     hidden in the interface. The list is a configuration value of opaque user ids (no email), set through
+     Terraform for the edge and the wellness service. The edge answers every `/v1/mi-sueno/*` route and the
+     reminder relay with 404 for any account not on the list, without calling the wellness service; the
+     wellness service checks the same list again and refuses. An empty or missing list means off for all.
+     The app shows no Mi Sueño entry and registers no push subscription for an account that is not listed.
+  3. **Test accounts are clearly marked and deleted when testing ends.** Each uses an address reserved for
+     tests and a display name that starts with a fixed test marker; Orlando keeps the register of test
+     accounts outside the repository. When testing ends, each account goes through the normal account
+     deletion (which erases its Mi Sueño data, ADR 0035) and its id is removed from the list.
+  4. **Mi Sueño uses its own database `somnus_wellness` and its own TiDB user** (section 3), never a
+     database or user of another service, in staging as everywhere.
+- **No real user** until the DPIA, the consent purpose and these ADRs are approved (B.5), and until
+  Orlando's numbered task opens Mi Sueño beyond the test list.
 
 ## Tests that prove each rule
 
@@ -147,6 +188,8 @@ Every guard marked (M) is mutation-tested: break it on purpose, show the test fa
 | 7 | Min instances 0 | The existing Terraform check over all Cloud Run services includes the new one |
 | 8 | Destructive tests only on loopback | The destructive-guard test fails if the wellness suite targets a non-loopback host (M: point it at a fake remote host) |
 | 9 | Nothing existing is touched | The PR that adds the Terraform shows a plan with additions only plus the edge variables; the owner reviews it before apply |
+| 10 | Off for everyone except listed test accounts, on the server | Edge integration: an account not on the list gets 404 on every Mi Sueño route and the relay, and the wellness client is never called; an empty or missing list gives 404 for all (M: remove the edge check, and the wellness service still refuses; M: remove the wellness check, and the edge test still fails). Wellness integration: a request for a non-listed user id is refused. E2E: a non-listed account sees no Mi Sueño entry and no push prompt |
+| 11 | Test accounts marked | Config test: the list holds only UUIDs (no email or other identifier); the deletion of a listed account erases its Mi Sueño rows (ADR 0035 test 8) |
 
 ## Conflicts with earlier decisions, and how each is closed
 
@@ -157,7 +200,7 @@ Every guard marked (M) is mutation-tested: break it on purpose, show the test fa
    route and the edge relays; the wellness service keeps the edge as its only invoker (corrected
    2026-12-12 to match the Addendum, T12).
 3. **§5.7 "notifications live in the worker" against push subscriptions being Mi Sueño health data:** the
-   wellness service sends its own push (ADR 0036 §5), so subscriptions never leave `somnus_wellness`.
+   wellness service sends its own push (ADR 0036 §6), so subscriptions never leave `somnus_wellness`.
 4. **Plan §5.8 "no LLM anywhere" against the earlier brief "AI-assisted logging stays off until residency
    and the DPA":** closed: no AI in Mi Sueño (Orlando, 2026-12-12).
 5. **Brief §1 "a separate production environment is done" against the repository:** the repository shows
@@ -165,16 +208,19 @@ Every guard marked (M) is mutation-tested: break it on purpose, show the test fa
 
 ## Decided open points (Orlando, 2026-12-12)
 
-- Environment: option A, test accounts first; nothing in the environment that serves real users before a
-  numbered task. AI: option A, none. Reminder caller: option A, a dedicated scheduler identity, which calls
-  the edge relay instead of the wellness service (B.4).
+- Environment: test accounts first, in the environment called staging, under the conditions of section 8.
+  AI: option A, none. Reminder caller: option A, a dedicated scheduler identity, which calls the edge
+  relay instead of the wellness service (B.4).
 
 ## Open points for Orlando
 
-1. **Where the test accounts run** (the real domains are on `dev`, project `the-somnus`). A) The staging
-   environment (`environments/staging`, project `the-somnus-staging`), applied for this purpose. B) The
-   separate production environment, once the real domains are moved to it; `dev` then serves no real user
-   and hosts the tests. C) A new project for Mi Sueño tests only.
+1. **What "staging" is** (the repository shows `dev`, project `the-somnus`, serving the real domains, and
+   staging as unapplied Terraform for `the-somnus-staging`; the owner reports that staging also serves the
+   real app). A) "Staging" is the name used for what the repository calls `dev`: the test accounts live
+   there, behind the server-side list of section 8, next to real users. B) A staging environment exists
+   outside the repository: it is described in Terraform and CI before any Mi Sueño resource is created in
+   it. C) Staging is applied from `environments/staging` (project `the-somnus-staging`) as a separate
+   environment for the tests.
 
 ## Consequences
 

@@ -29,9 +29,9 @@ the consequences.
 
 | 0021 | Morpheo invitations and administrative user detail | Accepted | Addendum A, 15.2 |
 | 0022 | The one-page patient report, and sources authorised by the owner | Accepted | §14, §15, Addendum B §B4 |
-| 0028 | Mi Sueño: scope and Retos (goals and badges); only the Retos section is written (number provisional) | Proposed | Addendum B, §B.9 |
+| 0028 | Mi Sueño: scope and Retos (goals and badges); only the Retos section is written (number provisional; condition: Retos and badge texts get a regulatory review before B5b ships) | Accepted with a condition | Addendum B, §B.9 |
 | 0034 | Mi Sueño: the sixth service, `somnus-wellness-service` (number provisional; amends §2 and ADR 0010; nothing built before a numbered task) | Accepted with changes | §2, §5.8, Addendum B §B.2 T1, D1, D12, §B.4, §B.5 |
-| 0035 | Mi Sueño: notes encryption, consent, DPIA, help access by place, export and account deletion (number provisional; nothing built before a numbered task) | Accepted with changes | Addendum B §B.2 T3, T7, T8, T11, D12, §B.3, §B.5 |
+| 0035 | Mi Sueño: notes encryption, consent, age control, DPIA, help access by place, export and account deletion (number provisional; nothing built before a numbered task) | Accepted with changes | Addendum B §B.2 T3, T7, T8, T11, D12, §B.3, §B.5 |
 | 0036 | Mi Sueño: offline base, receive order, device encryption and web push (number provisional; nothing built before a numbered task) | Accepted with changes | Addendum B §B.2 T4, T5, T9, §B.4, §B.8 |
 | 0024 | A case record for every Morpheo interview | Accepted | §13, §14, Addendum A §A2.2–§A2.4 |
 | 0025 | Account deletion leaves no sign-in data behind; no third-party AI reads patient text | Accepted | §13, §15 |

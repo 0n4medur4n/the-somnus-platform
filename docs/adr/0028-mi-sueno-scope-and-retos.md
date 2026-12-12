@@ -1,6 +1,9 @@
 # ADR 0028 — Mi Sueño: scope and Retos (goals and badges)
 
-- Status: Proposed (owner approval pending; nothing here may be built until Orlando approves it and issues a numbered task)
+- Status: Accepted (Orlando, 2026-12-12), with one condition: the texts of Retos and badges (Reto texts,
+  badge sentences, the neutral end text and the forbidden-phrase list) get a regulatory review and are
+  closed before phase B5b ships. The condition is about content, not architecture. Nothing here may be
+  built until Orlando issues a numbered task.
 - Date: 2026-11-10 (revised 2026-11-11)
 - Phase: B1 (scope and technical ADRs)
 - Decides: Addendum B (§B.2 D8 to D11 and T10, §B.9), phase B5b (UP-13)
@@ -85,8 +88,10 @@ personal badge at the end, so that using Mi Sueño every day feels rewarding and
 - **Days computed on the device are shown as "pending sync"** (Orlando, 2026-12-12; ADR 0036 §5). They
   are visibly different from counted days, are never added to the progress count, and **count only when
   the service confirms them**. **A badge appears only after the service confirms it**: the device never
-  shows a badge, a completion animation or a completed state on its own. **A pending day that the service
-  never confirms disappears quietly**, with no failure message.
+  shows a badge, a completion animation or a completed state on its own. A valid pending day is retried
+  until the service confirms it and does not disappear; a day the service does not count leaves the screen
+  quietly, with no failure message. The closed list of cases in which the service may not confirm a
+  pending day, and the proposed behaviour for each, are in ADR 0036 §5.
 - **The service recompute can only add counted days, never remove them.** It evaluates the days it has
   not counted yet and inserts a row only where none exists for that instance and date. It never updates
   or deletes a row. If a diary entry is later edited or deleted, or an evaluator would now answer
@@ -246,7 +251,7 @@ No conflict was found with D1, D3, D5, D7 (Retos extends its pause) or T1, T2, T
 ### 10. Open points for Orlando
 
 1. **Regulatory wording of Retos and badges (no health promise).** Open, and it **must be closed before B5b
-   ships**. It covers the Reto texts, the badge sentences, the neutral text when a Reto ends without its
+   ships**: this is the condition of the Accepted status (content, not architecture). It covers the Reto texts, the badge sentences, the neutral text when a Reto ends without its
    days, and the forbidden-phrase list. Nothing is drafted here, and the qualification of Mi Sueño as
    wellness is reviewed against that wording (B.9).
 2. **Minimum group size** for the aggregates of section 7. **Closed (Orlando, 2026-11-11): 10 people.**
