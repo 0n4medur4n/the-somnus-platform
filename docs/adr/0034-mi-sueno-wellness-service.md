@@ -1,17 +1,18 @@
 # ADR 0034 — Mi Sueño: the sixth service, `somnus-wellness-service`
 
-- Status: Accepted with changes (Orlando, 2026-12-12). Nothing here may be built until Orlando issues a numbered task.
+- Status: Accepted (approved by the owner, Orlando, 2026-12-12). Nothing here may be built until Orlando issues a numbered task.
 - Date: 2026-12-12
 - Phase: B1 (scope and technical ADRs)
-- Decides: Addendum B §B.2 T1, D1, D12, §B.4, §B.5, §5.8; amends §2, ADR 0010 and the rule "never add or split deployables"
-- Number: 0034 is provisional (0023 is taken by the Nox drafts, 0027 appears twice on the passkey branches, 0028 is the Retos draft on this branch, 0029 to 0033 are taken on `main` and open branches); renumber at merge.
+- Decides: Addendum B §B.2 T1, T13, D1, D12, §B.4, §B.5, §5.8; amends §2, ADR 0010 and the rule "never add or split deployables"
+- Number: 0034 is provisional until the PR (0023 is taken by the Nox drafts, 0027 appears twice on the passkey branches, 0028 is the Retos draft on this branch, 0029 to 0033 are taken on `main` and open branches); renumber at merge.
 - Source of truth: Addendum B (T12). Where this ADR and the Addendum disagree, the Addendum wins and this ADR is corrected.
 - Related: ADR 0028 (Retos), ADR 0035 (data protection), ADR 0036 (offline and push)
 
 ## Context
 
-Mi Sueño (Addendum B, owner Orlando) is a wellness area, not clinical, offered to everyone in any
-country in es, en, ca and fr (D12). Its data (diary, habits, routines, private notes, the in-therapy
+Mi Sueño (Addendum B, owner Orlando) is a wellness area, not clinical, offered in es, en, ca and fr in
+the countries the owner lists, each reviewed with a regulatory adviser before the first real user (D12,
+ADR 0035 §9). Its data (diary, habits, routines, private notes, the in-therapy
 flag, push subscriptions, Retos) is health data (agent brief §7). The owner chose a separate service,
 not an isolated module in `somnus-worker`, so that this data is physically separate from Morpheo, from
 the worker and from every other service (§2 amendment note). §2, ADR 0010 and CLAUDE.md fix the map at
@@ -38,11 +39,17 @@ The environment called **`dev`**, GCP project **`the-somnus`**, serves every rea
   `the-somnus-prod-fb`, sites `the-somnus-prod*`), with no custom domain and no CI path to it. No branch
   adds one.
 
-So the separate production environment reported on 2026-12-11 is not visible in the repository, and
-`app.thesomnus.com`, the live client platform, is served by `dev`. Cloud state was not read (no
-credentials used); if production exists in the cloud, it was created outside this repository.
+So `app.thesomnus.com`, the live client platform, is served by `dev`. The owner checked Google Cloud on
+2026-12-12: only project `the-somnus` exists in the project selector (Recent tab), and the five
+platform services plus `nox-sse-spike` run there. **The only live environment is `dev`** (B.5).
 
-### What "staging" is in the repository (checked 2026-12-12 on `origin/main`, read-only)
+### "Staging" (decided, Orlando, 2026-12-12: option A)
+
+**"Staging" is the owner's name for `dev`** (T13). There is no other environment. Test accounts live in
+`dev`, next to real users, protected by the server-side switch of section 8.
+
+Factual note, kept from the read-only check of the repository (2026-12-12, `origin/main`): the
+`staging` and `production` Terraform target other projects that are not applied.
 
 - `infrastructure/terraform/environments/staging/terraform.tfvars.example`: `project_id =
   "the-somnus-staging"` (line 5), `firebase_project_id = "the-somnus-staging-fb"` (line 8), `env =
@@ -64,10 +71,8 @@ credentials used); if production exists in the cloud, it was created outside thi
 - `internal/docs/runbooks/production-readiness.md` (lines 43-47, 2026-10-18): "staging / production not
   yet applied … the GCP projects, the GCS state buckets, and billing links do not exist yet".
 
-**Mismatch:** the owner reports that staging also serves the real app today. The repository shows no
-staging deployment path, no staging domain and no evidence that staging was ever applied; it shows `dev`
-serving the real domains. Either the name "staging" refers to what the repository calls `dev`, or a
-staging environment was created and wired outside the repository. This is open point 1.
+- `environments/production`, likewise, targets `the-somnus-prod` and `the-somnus-prod-fb` and is not
+  applied (same runbook lines).
 
 ## Decision
 
@@ -154,8 +159,8 @@ Storage role (ADR 0035). The `ci-run-deployer` and `ci-image-builder` identities
   deletion, ADR 0035 §6), the consent purpose list (ADR 0035 §2), Terraform (additions plus edge variables).
 - A Terraform plan that shows any change or destroy on an existing resource other than those edge
   variables is stopped and reported; it is not applied.
-- **Test accounts go in the environment called staging** (Orlando, 2026-12-12), under these conditions,
-  which hold whatever open point 1 finds:
+- **Test accounts live in `dev`** (the owner calls it staging; T13, Orlando, 2026-12-12), next to real
+  users, under these conditions:
   1. **Nothing is created until Orlando issues a numbered task**, and **no Terraform apply without
      Orlando**: he reviews and applies every plan.
   2. **Mi Sueño is off for everyone except the listed test accounts, decided on the server**, not only
@@ -169,7 +174,7 @@ Storage role (ADR 0035). The `ci-run-deployer` and `ci-image-builder` identities
      accounts outside the repository. When testing ends, each account goes through the normal account
      deletion (which erases its Mi Sueño data, ADR 0035) and its id is removed from the list.
   4. **Mi Sueño uses its own database `somnus_wellness` and its own TiDB user** (section 3), never a
-     database or user of another service, in staging as everywhere.
+     database or user of another service.
 - **No real user** until the DPIA, the consent purpose and these ADRs are approved (B.5), and until
   Orlando's numbered task opens Mi Sueño beyond the test list.
 
@@ -203,24 +208,19 @@ Every guard marked (M) is mutation-tested: break it on purpose, show the test fa
    wellness service sends its own push (ADR 0036 §6), so subscriptions never leave `somnus_wellness`.
 4. **Plan §5.8 "no LLM anywhere" against the earlier brief "AI-assisted logging stays off until residency
    and the DPA":** closed: no AI in Mi Sueño (Orlando, 2026-12-12).
-5. **Brief §1 "a separate production environment is done" against the repository:** the repository shows
-   `dev` serving the real domains (section above). Nothing for Mi Sueño goes there before a numbered task.
+5. **"A separate production environment is done" and "staging serves the real app" (owner reports)
+   against the repository:** closed by the owner's check of Google Cloud: only `the-somnus` exists, `dev`
+   is the only live environment, and "staging" is the owner's name for it (T13, B.5).
 
 ## Decided open points (Orlando, 2026-12-12)
 
-- Environment: test accounts first, in the environment called staging, under the conditions of section 8.
+- Environment: "staging" is `dev` (option A); test accounts live there under the conditions of section 8.
   AI: option A, none. Reminder caller: option A, a dedicated scheduler identity, which calls the edge
   relay instead of the wellness service (B.4).
 
 ## Open points for Orlando
 
-1. **What "staging" is** (the repository shows `dev`, project `the-somnus`, serving the real domains, and
-   staging as unapplied Terraform for `the-somnus-staging`; the owner reports that staging also serves the
-   real app). A) "Staging" is the name used for what the repository calls `dev`: the test accounts live
-   there, behind the server-side list of section 8, next to real users. B) A staging environment exists
-   outside the repository: it is described in Terraform and CI before any Mi Sueño resource is created in
-   it. C) Staging is applied from `environments/staging` (project `the-somnus-staging`) as a separate
-   environment for the tests.
+None in this ADR.
 
 ## Consequences
 

@@ -1,11 +1,11 @@
 # ADR 0036 — Mi Sueño: offline base, receive order, device encryption and web push
 
-- Status: Accepted with changes (Orlando, 2026-12-12). Nothing here may be built until Orlando issues a numbered task.
+- Status: Accepted (approved by the owner, Orlando, 2026-12-12). Nothing here may be built until Orlando issues a numbered task.
 - Date: 2026-12-12
 - Phase: B1 (scope and technical ADRs)
 - Decides: Addendum B §B.2 T4, T5, T9, §B.4 (offline, push), device-side encryption of notes (B.8);
   the receive order that ADR 0028 §6 needs (`receive_mark`); UP-02, UP-06, UP-11 offline behaviour
-- Number: 0036 is provisional; renumber at merge (see ADR 0034 for the numbers taken).
+- Number: 0036 is provisional until the PR; renumber at merge (see ADR 0034 for the numbers taken).
 - Source of truth: Addendum B (T12). Where this ADR and the Addendum disagree, the Addendum wins and this ADR is corrected.
 - Related: ADR 0028 (Retos), ADR 0034 (service), ADR 0035 (data protection)
 
@@ -139,7 +139,7 @@ case needs a change to this ADR):
 | P9 | The item fails the service's validation (it should not: the device validates with the same Zod schema before queueing) | Refuses the item with a stable code | Rejected, stated reason |
 | P10 | The local data is wiped before sync: sign-out confirmed offline, another person signs in, or Safari clears storage (section 1) | Never receives it | Lost with the device data (the person was shown the count of unsaved changes, where possible) |
 
-**Proposed behaviour, for Orlando to decide (PROPOSAL, not decided):**
+**Behaviour (decided, option A, Orlando, 2026-12-12; B.9 rule 11):**
 
 - *P1 to P3 (valid, waiting):* the day stays shown as pending, the item stays in the outbox and is retried
   (on open, on going online, after each write, with back-off), and the day never disappears. Nothing else
@@ -150,8 +150,12 @@ case needs a change to this ADR):
   No message, no notice, no wording about loss: the day was never shown as counted.
 - *Prevention, so these cases stay rare:* the device shows a day as pending only if its local validation
   passed with the same schema, it knows of no freeze, its Reto instance is active, and its catalogue
-  version equals the instance's pinned version (P4, P5, P8, P9). P8 is a defect: the shared conformance
-  fixtures (ADR 0028 §2) must catch it before release; nothing about it is logged per person.
+  version equals the instance's pinned version (P4, P5, P8, P9).
+- *P8 is caught by a test, never by logging a person's data.* The device evaluators
+  (`apps/somnus-app/src/lib/retos/`) and the service evaluators
+  (`services/somnus-wellness-service/src/domain/retos/`) run against the same conformance fixtures
+  (`docs/product/mi-sueno/retos/conformance/`, ADR 0028 §2) in CI, and a mismatch fails the build. No
+  per-person logging, event, counter or error report records a P8 case or any other pending-day case.
 - *P10:* as section 1 (the count of unsaved changes before a confirmed sign-out; nothing after a wipe).
 
 ### 6. Web push: the diary reminder
@@ -186,7 +190,7 @@ case needs a change to this ADR):
   edge route `/internal/v1/reminders/dispatch` **every 15 minutes to look for reminders that are due**;
   the edge verifies the token and relays to the wellness service, which stays invocable by the edge only
   (ADR 0034 §2). Each run sends only the reminders whose time has come and whose person has had none that
-  local day. Reminder times are on a 15-minute grid, in the person's time zone (D12: any country). This is
+  local day. Reminder times are on a 15-minute grid, in the person's time zone (the countries of D12 span many time zones). This is
   a functional job, not a warm-up.
 
 ### 7. Service worker registration and the CSP
@@ -229,6 +233,7 @@ Every guard marked (M) is mutation-tested. Playwright runs in Chromium, WebKit a
 | 15 | No inline script; CSP holds in both modes | Build test: `index.html` has no inline `<script>`. E2E with a `securitypolicyviolation` listener under the current Report-Only header: zero violations. **E2E in enforced mode:** the same suite with the policy sent as `Content-Security-Policy` (enforcing): service worker registers, offline works, push subscription works, drag and the calendar render, zero violations (M: add an inline registration script and the enforced test fails) |
 | 16 | CSP check per library | Bundle scan in CI fails on `eval(` or `new Function` in app or service-worker output |
 | 17 | Library review | The B2 pull request that adds the Web Push library contains the written review (maintenance, licence, supply chain); the lockfile pins an exact non-prerelease version (CI check on prerelease tags) |
+| 18 | P8 caught by the shared fixtures, never by logging | CI runs the device and the service evaluators against the same fixtures in `docs/product/mi-sueno/retos/conformance/` (M: change one evaluator and CI fails). Log and event test: a sync with every case P1 to P10 produces no log line, event or counter that names a pending day or a person |
 
 ## Conflicts with ADR 0028 and earlier decisions, and how each is closed
 
@@ -259,15 +264,12 @@ Every guard marked (M) is mutation-tested. Playwright runs in Chromium, WebKit a
 
 - Device key: option A, local non-exportable key only. Stale flag change: option A, stale set applied and
   stale clear refused. Schedule: option A, every 15 minutes (through the edge, B.4). Web Push: option A, an
-  established library after the review in section 6.
+  established library after the review in section 6. Pending days: option A (section 5), with the
+  device and service evaluators checked against the same fixtures in CI.
 
 ## Open points for Orlando
 
-1. **Behaviour for the pending-day cases P1 to P10 (section 5).** A) The proposal in section 5: valid
-   days stay pending and are retried until confirmed; days not counted by rule or rejected leave the
-   screen quietly when the service's state arrives; the device shows a day as pending only under the four
-   prevention conditions. B) The same, except that for P4 to P9 the pending marker stays visible (never
-   counted) until the Reto ends, and then leaves quietly.
+None in this ADR.
 
 ## Consequences
 

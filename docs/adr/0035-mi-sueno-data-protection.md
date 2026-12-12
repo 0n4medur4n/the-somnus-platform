@@ -1,10 +1,10 @@
 # ADR 0035 — Mi Sueño: notes encryption, consent, age, DPIA, help access, export and account deletion
 
-- Status: Accepted with changes (Orlando, 2026-12-12). Nothing here may be built until Orlando issues a numbered task.
+- Status: Accepted (approved by the owner, Orlando, 2026-12-12). Nothing here may be built until Orlando issues a numbered task.
 - Date: 2026-12-12
 - Phase: B1 (scope and technical ADRs)
-- Decides: Addendum B §B.1 (age control), §B.2 T3, T7, T8, T11, D5, D7 (the flag), D12, §B.3 (private notes), §B.5, UP-01, UP-11, UP-12
-- Number: 0035 is provisional; renumber at merge (see ADR 0034 for the numbers taken).
+- Decides: Addendum B §B.1 (age control), §B.2 T3, T7, T8, T11, D5, D7 (the flag), D12, D13, §B.3 (private notes), §B.5, UP-01, UP-11, UP-12
+- Number: 0035 is provisional until the PR; renumber at merge (see ADR 0034 for the numbers taken).
 - Source of truth: Addendum B (T12). Where this ADR and the Addendum disagree, the Addendum wins and this ADR is corrected.
 - Related: ADR 0025 (deletion leaves no trace), ADR 0028 (Retos), ADR 0033 (numbers by place, Morpheo), ADR 0034 (service), ADR 0036 (offline and push)
 
@@ -19,8 +19,9 @@ objects are deleted after **90 days** (`environments/dev/main.tf`, line 577) and
 recoverable for **30 days** of soft delete (`object_recovery_seconds = 2592000`, line 76), so a dump can
 exist for up to **120 days**; the export from TiDB into that bucket is not wired yet (the bucket's
 comment, lines 560-569). The other buckets also have the 30-day soft delete (the "trash"). Mi Sueño is
-offered to everyone in any country (D12); its help access shows numbers by place (T11); it is for adults
-only, with age control at sign-up (B.1). T7: only the person sees their data.
+offered in a closed list of countries, each reviewed with a regulatory adviser before the first real
+user (D12); its help access shows numbers by place (T11); it is for adults only, with age control at
+sign-up (B.1, D13). T7: only the person sees their data.
 
 ## Decision
 
@@ -55,22 +56,28 @@ only, with age control at sign-up (B.1). T7: only the person sees their data.
 
 ### 3. Age control at sign-up (UP-01)
 
-- **The minimum age is 18, or the age of majority of the person's country if that is higher**
-  (Orlando, 2026-12-12).
-- **The person declares their country at sign-up.** The country suggested from the connection's IP (the
-  edge's place code, section 8) only pre-selects an option; it never decides. The declared country wins.
-- The ages of majority are Mi Sueño content: a versioned file in `docs/product/mi-sueno/age/`, validated
-  by Zod, one entry per country with the age, its source, the reviewer and the review date. **No value is
-  written until the regulatory adviser has reviewed that country** (section 9); no age is invented here.
+- **The minimum age is 18, or the age of majority of the person's country if that is higher** (D13).
+- **The person declares their country and their age at sign-up.** The country suggested from the
+  connection's IP (the edge's place code, section 8) only pre-selects an option; it never decides. The
+  declared country wins.
+- The ages of majority are Mi Sueño content: a versioned file in `docs/product/mi-sueno/age/` (the
+  "table"), validated by Zod, one entry per country of section 9 with the age, its source, the reviewer
+  and the review date. **No value is written until the regulatory adviser has reviewed that country**; no
+  age is invented here.
+- **United States:** the age of majority differs by state, and the person declares a country, not a
+  state. How the United States entry is set is an open point for the adviser (open point 1); until it is
+  closed the United States has no entry and cannot activate Mi Sueño. No legal conclusion is stated here.
 - **The check runs in the wellness service**, not only in the app. The app sends the declared country and
-  the person's confirmation that they are at least the required age; the service computes the required
-  age itself (the higher of 18 and the reviewed entry for that country) from the file version it holds and
-  refuses activation if the confirmation is missing or was made for a lower age. A country with no reviewed
-  entry is not offered yet: the service refuses activation for it (open point 3). The text of that screen
-  is content for Orlando (`BORRADOR – Orlando`).
-- **Only what is needed is stored:** the declared country code and the version of the age file that was
-  applied. No date of birth, no age, no document. If the person changes their declared country, the check
-  runs again for the new country.
+  the declared age; the service computes the required age itself (the higher of 18 and the table entry
+  for that country, from the table version it holds) and refuses activation if the declared age is lower.
+- **An unreviewed country cannot activate Mi Sueño: activation is rejected** (D12). A country is
+  unreviewed when it is not in section 9's list or has no table entry. Nothing is saved for later: a
+  rejected activation stores no country, no age and no pending choice. The text of that screen is content
+  for Orlando (`BORRADOR – Orlando`).
+- **Only what is needed is stored:** the declared country code and the version of the table that was
+  applied (D13). The declared age is used for the check and then discarded: no age, no date of birth, no
+  document is stored. If the person changes their declared country, the check runs again for the new
+  country, with a newly declared age.
 - The declared country is not the help country: the help screen keeps its own choice on the device
   (section 8).
 
@@ -116,29 +123,33 @@ ADR 0025 says deletion leaves no trace. **For Mi Sueño, retention in backups an
 an explicit exception to it** (B.5):
 
 - Deletion is immediate in the live database. A copy of `somnus_wellness` stays in TiDB's automatic
-  backup until that backup expires: **1 day today, to be verified in the console by the owner**. A copy
-  inside a database dump in `db-exports` stays until the dump is deleted (**90 days**) and then for the
-  **30 days** of that bucket's soft delete (the trash): **up to 120 days**. Mi Sueño writes no other
-  personal data to any bucket (the export is streamed, Apolo holds no personal data); the wellness
-  service account has no Cloud Storage role.
-- **Before real Mi Sueño users, the backup retention must be raised, or the export to the `db-exports`
-  bucket completed** (Orlando, 2026-12-12): one day of backups is not enough to recover. Which one is open
-  point 1; the number of days shown to the person follows from it.
+  backup until that backup expires: today the free Starter plan keeps it **1 day, to be verified in the
+  console by the owner**.
+- **Condition before real Mi Sueño users: the TiDB backup retention is raised** (decided, option A;
+  Orlando accepted, 2026-12-12). It is a setting in the TiDB console, not Terraform; the owner changes it
+  and records the new value, which goes into the DPIA and the person's text. The export from TiDB into
+  the `db-exports` bucket stays a later task.
+- **`db-exports` (factual note):** Terraform deletes live objects after **90 days** and keeps a deleted
+  object recoverable for **30 days** (up to 120 days in all); the export into it is not connected yet, so
+  today it holds no Mi Sueño data. The owner may shorten these values later in a separate Terraform task.
+- Mi Sueño writes no other personal data to any bucket (the export is streamed, Apolo holds no personal
+  data); the wellness service account has no Cloud Storage role.
 - Backups are not used for processing. **After any restore of `somnus_wellness`, deletions are applied
   again before it goes back into service:** an operator Job, run by the owner, reads the retained
   `identity.account.erased` records written after the backup point (identifiers only, kept in identity's
   own audit table, read through identity's interface) and calls the wellness erase for each person. No
   service reads another's database.
 - **What the DPIA must say:** that this exception exists; the data concerned (all Mi Sueño data,
-  including KMS-encrypted notes and their wrapped keys); the maximum time it can remain (the TiDB backup
-  retention as verified, and up to 120 days for dumps); that backups are not used for processing; that
+  including KMS-encrypted notes and their wrapped keys); the maximum time it can remain (the raised TiDB
+  backup retention, and up to 120 days for dumps once the export is connected); that backups are not used
+  for processing; that
   deletions are re-applied on restore; and who can reach backups.
 - **What the text shown to the person must say** (when they delete their account or withdraw consent, and
   in the privacy texts): their Mi Sueño data is deleted from the live service at once; copies in security
   backups are deleted automatically when each backup expires, at most N days later; until then they are
-  used for nothing; and if a backup is ever restored, the deletion is applied again. N is the longest of
-  the retentions above once open point 1 is closed. The wording is drafted by legal and approved by
-  Orlando; it is not drafted here.
+  used for nothing; and if a backup is ever restored, the deletion is applied again. N is the longest
+  retention that holds Mi Sueño data once the TiDB retention is raised (open point 2). The wording is
+  drafted by legal and approved by Orlando; it is not drafted here.
 
 ### 8. Help access by place (T11, UP-12)
 
@@ -163,8 +174,8 @@ an explicit exception to it** (B.5):
 - **They are never read from the private clinical submodule**, not at build time and not at run time.
   ADR 0033's directory is only a reference for which countries to cover first: according to ADR 0033's
   text, Spain (by community) and, since its 2026-12-06 amendment, Canada, Latin America and Puerto Rico.
-  **Countries beyond that coverage are added one by one after launch**, each verified by Orlando, and show
-  the generic directory until then. No number is invented here.
+  **Countries beyond that coverage, the United States included, are added one by one after launch**, each
+  verified by Orlando, and show the generic directory until then. No number is invented here.
 
 ### 9. DPIA scope (update before any real user, B.5)
 
@@ -178,11 +189,21 @@ the browser makers (Google, Apple, Mozilla, Microsoft), which receive the endpoi
 encrypted payload with no health data (ADR 0036 §6). Retention, deletion, the backup exception (section 7)
 and the device.
 
-**Countries and legal regimes (D12).** Every country where Mi Sueño is offered is reviewed with a
-regulatory adviser **before the first real user**: the regime that applies, the legal basis, the age of
-majority (section 3) and any transfer rule. **This ADR claims no country as covered and states no legal
-conclusion;** the legal basis (explicit consent is the proposal under the GDPR) is confirmed by the adviser
-for each regime. A country that has not been reviewed is not offered.
+**Countries and legal regimes (D12).** Mi Sueño is offered only in this closed list (owner, 2026-12-12):
+the countries covered by ADR 0033, plus the United States.
+
+- From ADR 0033's text: **Spain** (ES). From its 2026-12-06 amendment, exactly as it names them (ISO
+  3166-1 codes): **Canada** (`CA`), **Puerto Rico** (`PR`), and, for Latin America, `MX`, `GT`, `SV`,
+  `HN`, `NI`, `CR`, `PA`, `CU`, `DO`, `HT`, `CO`, `VE`, `EC`, `PE`, `BO`, `CL`, `AR`, `UY`, `PY`, `BR`.
+  ADR 0033's text names no other country.
+- Plus the **United States** (`US`).
+
+Each country and its legal regime is reviewed with a regulatory adviser **before the first real user**:
+the regime that applies, the legal basis, the age of majority (section 3) and any transfer rule. For the
+United States, the review includes the state laws on health data and the age of majority by state (open
+point 1). **This ADR claims no country as covered and states no legal conclusion;** the legal basis
+(explicit consent is the proposal under the GDPR) is confirmed by the adviser for each regime. An
+unreviewed country cannot activate Mi Sueño (section 3).
 
 Two residual risks written down:
 
@@ -210,7 +231,7 @@ Every guard marked (M) is mutation-tested.
 | 3 | Notes never analysed, never in push, logs, AI | dependency-cruiser: the notes module imports no scanner, push or AI module. Push payload test (ADR 0036). Log redaction test with a marker string in a note |
 | 4 | Own consent purpose, checked per request; withdrawal deletes | Edge: without `wellness_data_processing` every Mi Sueño route → 403; after withdrawal the next request → 403 (M: skip the check). Contract: the purpose is separate from `health_data_processing`. Integration: a confirmed withdrawal leaves no Mi Sueño row of that person and the account intact |
 | 5 | Consent migration is insert-only | Migration test on loopback: up adds the purpose and changes no other row (checksum of existing rows equal); down refuses when a receipt references it |
-| 6 | Age: 18 or the country's age of majority if higher, checked on the server | Unit, with fixture entries only (no real country values): required age = max(18, entry); an entry of 21 requires 21, an entry of 16 requires 18 (M: use the entry alone, or 18 alone, and a case fails). Integration: a confirmation for a lower age than required, or none, is refused by the service even when the app is bypassed (M: trust the app's age). A country with no reviewed entry is refused. The IP suggestion never changes the required age: a declared country Y with an IP placed in X uses Y. Schema test: no date of birth or age column (M: add one). Changing the declared country re-runs the check |
+| 6 | Age: 18 or the country's age of majority if higher, checked on the server; unreviewed countries rejected; only country code and table version stored | Unit, with fixture entries only (no real country values): required age = max(18, entry); an entry of 21 requires 21, an entry of 16 requires 18 (M: use the entry alone, or 18 alone, and a case fails). Integration: a declared age below the required one, or none, is refused by the service even when the app is bypassed (M: trust the app's check). A country outside section 9's list, or with no table entry (the United States until open point 1 is closed), is rejected, and after the rejection no row of any kind exists for that person (M: store the choice). The IP suggestion never changes the required age: a declared country Y with an IP placed in X uses Y. Schema test: the only stored fields are the country code and the table version; no date of birth or age column (M: add one). Log test: the declared age never appears in a log. Changing the declared country re-runs the check |
 | 7 | Flag: yes or no, no date, only the person | Schema test: the flag table has no date/time column (M: add `updated_at` and the test fails). No code path sets it except the person's own write; no rule or job writes it (architecture test) |
 | 8 | Export complete | Schema-driven test: every table with a person column is in the export or in an explicit exclusion list with a reason (M: add a table and the test fails until classified). The Retos tables and the declared country are in it |
 | 9 | Deletion complete | Schema-driven test: after erase, no row with that person id exists in any table, `reto_days` and `note_keys` included; another person's rows are untouched; a second erase is a no-op (M: skip one table) |
@@ -240,12 +261,17 @@ Every guard marked (M) is mutation-tested.
    private clinical submodule, against T11 "each number verified by the owner" and Mi Sueño's own
    content:** Mi Sueño keeps its own verified file and never reads the submodule; ADR 0033 is only a
    reference for coverage.
-8. **D12 "offered in any country" against "every country is reviewed before the first real user" and the
-   age table:** a country that has not been reviewed is not offered yet (open point 3).
+8. **The earlier D12 "offered in any country" against "every country is reviewed before the first real
+   user":** closed by the updated D12: a closed list of countries (section 9); an unreviewed country cannot
+   activate Mi Sueño and nothing is saved for later.
 9. **Earlier drafts of this ADR said "TiDB daily snapshots with point-in-time recovery"** (taken from
    `internal/docs/runbooks/backup-restore.md`, lines 29-31): replaced by the owner's status, Starter with
-   1 day, to be verified in the console. The runbook disagrees and must be checked.
-10. **T7 against CBT-I:** deferred to its own ADR; T7 stands.
+   1 day, to be verified in the console and raised before real users. The runbook disagrees and must be
+   checked.
+10. **The United States is offered (D12) but its age of majority differs by state while the person
+    declares a country (D13):** open point 1 for the adviser; until it is closed the United States cannot
+    activate Mi Sueño.
+11. **T7 against CBT-I:** deferred to its own ADR; T7 stands.
 
 ## Decided open points (Orlando, 2026-12-12)
 
@@ -253,20 +279,20 @@ Every guard marked (M) is mutation-tested.
   Re-erasure after restore: from the retained `identity.account.erased` records. Help: by country, the
   person's choice wins and is kept on the device, IP only a suggestion, generic directory inside the app,
   numbers in Mi Sueño's own verified content, countries beyond ADR 0033's coverage added one by one after
-  launch. Countries and legal regimes: all reviewed with an adviser before the first real user. Age: 18 or
-  the country's age of majority if higher, declared country. The `receive_mark` residual risk is accepted.
-  TiDB backups: 1 day today, to be verified, and raised or replaced by the bucket export before real users.
+  launch. Countries: the closed list of section 9, each reviewed with an adviser before the first real
+  user; an unreviewed country is rejected and nothing is saved for later. Age: 18 or the country's age of
+  majority if higher; the person declares country and age; only the country code and the table version
+  are stored (D13). Recovery: option A, raise the TiDB backup retention before real users; the export to
+  the bucket is a later task. The `receive_mark` residual risk is accepted.
 
-## Open points for Orlando
+## Open points
 
-1. **Recovery before real Mi Sueño users** (TiDB keeps backups 1 day today, to be verified in the console).
-   A) Raise the TiDB backup retention (this may need a paid plan). B) Complete the export from TiDB into the
-   `db-exports` bucket (up to 120 days of retention). C) Both. N in the person's text follows from it.
-2. **The adviser's review list.** A) The countries of ADR 0033's coverage first, then country by country.
-   B) A fixed list of countries chosen by Orlando before the review starts.
-3. **A country that is not reviewed yet** (no age entry). A) Mi Sueño is not offered there: activation is
-   refused until the review is done (as written in section 3). B) The person may use Mi Sueño only after
-   the country is added; the sign-up keeps their choice and says so (needs new content approved by Orlando).
+1. **For the regulatory adviser: the United States.** The age of majority differs by state and the person
+   declares a country, not a state; the adviser says how the United States entry of the table is set. The
+   adviser's review of the United States also covers the state laws on health data. No conclusion is
+   drawn here. Until it is closed, the United States cannot activate Mi Sueño.
+2. **For Orlando: the TiDB backup retention value** to set when it is raised (today 1 day, to be verified in
+   the console; B.8). It sets N in the person's text and the DPIA.
 
 ## Consequences
 

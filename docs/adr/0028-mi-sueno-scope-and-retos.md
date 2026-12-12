@@ -1,13 +1,13 @@
 # ADR 0028 — Mi Sueño: scope and Retos (goals and badges)
 
-- Status: Accepted (Orlando, 2026-12-12), with one condition: the texts of Retos and badges (Reto texts,
+- Status: Accepted (approved by the owner, Orlando, 2026-12-12), with one condition: the texts of Retos and badges (Reto texts,
   badge sentences, the neutral end text and the forbidden-phrase list) get a regulatory review and are
   closed before phase B5b ships. The condition is about content, not architecture. Nothing here may be
   built until Orlando issues a numbered task.
-- Date: 2026-11-10 (revised 2026-11-11)
+- Date: 2026-11-10 (revised 2026-11-11 and 2026-12-12)
 - Phase: B1 (scope and technical ADRs)
-- Decides: Addendum B (§B.2 D8 to D11 and T10, §B.9), phase B5b (UP-13)
-- Number: 0028 is provisional (0023 is taken by the Nox drafts and 0027 appears twice on the passkey branches); renumber at merge.
+- Decides: Addendum B (§B.2 D8 to D11 and T10, §B.9 rules 1 to 11), phase B5b (UP-13)
+- Number: 0028 is provisional until the PR (0023 is taken by the Nox drafts and 0027 appears twice on the passkey branches); renumber at merge.
 
 ## Context
 
