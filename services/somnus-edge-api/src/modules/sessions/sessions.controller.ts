@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, Post, Req, Res, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Logger,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+} from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import type { CsrfTokenResponse, SessionResponse } from "@somnus/api-contracts";
 import { ErrorCode, SomnusError } from "@somnus/errors";
@@ -23,9 +34,29 @@ import { amrFromVerifiedToken, authTimeFromClaim } from "./verified-sign-in.js";
  */
 const LEGACY_COOKIES = ["somnus_session", "_csrf", "somnus_csrf"] as const;
 
+/**
+ * A JWT pasted into a message. firebase-admin's verifier messages are fixed
+ * sentences ("has expired", "invalid signature") or the jwt library's own
+ * ("jwt expired", "jwt not active"); none of them include the token. This
+ * still refuses a message that does, so a later SDK cannot put it in the log.
+ */
+const JWT_IN_TEXT = /eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/;
+
+/** Code and message only. Never the token, the error object, or a stack. */
+export function tokenRejectionLog(error: unknown): string {
+  const code =
+    typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
+      ? error.code
+      : "unknown";
+  const message = error instanceof Error ? error.message : "";
+  if (message === "" || JWT_IN_TEXT.test(message)) return code;
+  return `${code}: ${message}`;
+}
+
 @ApiTags("sessions")
 @Controller({ path: "v1/sessions" })
 export class SessionsController {
+  private readonly logger = new Logger(SessionsController.name);
   private readonly config: EdgeConfig = loadEdgeConfig(process.env);
 
   constructor(
@@ -64,9 +95,12 @@ export class SessionsController {
       if (verifiedAt === null) throw new Error("auth_time");
       authTime = verifiedAt;
       amr = amrFromVerifiedToken(decoded.firebase?.sign_in_provider);
-    } catch {
+    } catch (error) {
       // Forged, malformed, expired, wrong-project, or no usable auth_time:
-      // all one 401, no detail leaked about which.
+      // all one 401, no detail leaked about which. The log keeps the verifier's
+      // code and message so a clock-skew rejection is visible; the client answer
+      // stays the same.
+      this.logger.warn(`session create rejected the token (${tokenRejectionLog(error)})`);
       throw new SomnusError(ErrorCode.UNAUTHENTICATED, "Authentication is required.", {
         correlationId: correlationOf(request.correlationId),
       });
