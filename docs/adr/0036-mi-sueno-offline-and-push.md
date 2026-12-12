@@ -1,0 +1,209 @@
+# ADR 0036 — Mi Sueño: offline base, receive order, device encryption and web push
+
+- Status: Proposed (owner approval pending; nothing here may be built until Orlando approves it and issues a numbered task)
+- Date: 2026-12-12
+- Phase: B1 (scope and technical ADRs)
+- Decides: Addendum B §B.2 T4, T5, T9, §B.4 (offline, push), open point B.8 "device-side encryption for
+  notes"; the receive order that ADR 0028 §6 needs (`receive_mark`)
+- Number: 0036 is provisional; renumber at merge (see ADR 0034 for the numbers taken).
+- Related: ADR 0028 (Retos), ADR 0034 (service), ADR 0035 (data protection)
+
+## Context
+
+T4 asks for full offline use from the start: a service worker, IndexedDB and idempotent sync. Notes
+on the device must use a non-exportable browser key. T5 asks for web push for testing, behind a channel
+that can later serve mobile apps. ADR 0028 §6 decides Retos' freeze by "the service's receive order, not
+the date", and needs this ADR to define it. The app and console CSP are Report-Only today, apart from
+`frame-ancestors 'none'`, and will be enforced in a separate PR (S1, `docs/security/hosting-headers.md`
+on `main`). Every rule here must hold in both modes.
+
+## Decision
+
+### 1. Offline base
+
+- A service worker at `/sw.js` (Hosting already serves it with `no-cache` and `nosniff` on `main`)
+  precaches the app shell only: HTML, hashed JS and CSS, fonts, locale files, the help-access screen.
+- **It never caches `/v1/**` responses** in Cache Storage. Mi Sueño data on the device lives only in
+  IndexedDB, encrypted (section 3).
+- IndexedDB (through `idb`, B.4) holds: the person's records, the provisional Reto state (ADR 0028 §5),
+  the in-therapy flag, and the **outbox**: the queue of writes not yet confirmed.
+- Sync runs when the app opens, when the browser goes online, and after each write. It does not depend
+  on Background Sync (not available in WebKit).
+- Sign-out: if the outbox is not empty and the device is online, sync first. If offline, the app says
+  how many changes are not yet saved (a count, no content) and wipes only after the person confirms.
+  Then the Mi Sueño database and its key are deleted. If a different person signs in on the device, the
+  previous person's Mi Sueño data is wiped first, outbox included.
+- The app asks for persistent storage (`navigator.storage.persist()`). Safari may delete site storage
+  after 7 days without use unless the app is on the Home Screen; unsynced writes can be lost then, and
+  the reminder settings screen says so.
+
+### 2. Sync: one endpoint, idempotent, in device order
+
+- All Mi Sueño writes go through **one** route, `POST /v1/mi-sueno/sync` (through the edge, CSRF as every
+  write). Each item: `idempotencyKey` (random UUIDv4 from `crypto.randomUUID()`, never UUIDv7, which
+  carries a time), `deviceId`, `deviceSeq`, `kind`, `payload`, and for flag changes `basedOnFlagVersion`.
+  No URL, query string or header names the kind, so request logs never show which write it was (a flag
+  change looks like any other sync). Reads use `GET /v1/mi-sueno/state` and the export (ADR 0035).
+- `deviceId`: a random UUIDv4 created at first Mi Sueño use after sign-in, deleted at sign-out. It is not
+  derived from the device. `deviceSeq`: 1, 2, 3… in the order the device wrote the items.
+- The device sends its outbox strictly in order and removes an item only when the service answers for
+  it. Each item gets one final answer: `applied`, `replayed` (already processed) or `refused` (with a
+  stable error code). A refused item is final too; the device moves on.
+- The service keeps, per (person, device), the highest `deviceSeq` processed. It refuses an item whose
+  `deviceSeq` leaves a gap (the device must send the missing one first), and answers `replayed` for one
+  at or below the highest. The same idempotency key returns `replayed` and never a second effect.
+- Processed keys are kept for the last 1,000 items of each device, then dropped oldest first; older
+  replays are caught by the `deviceSeq` check. **Idempotency records store no kind, no payload, no
+  result body and no date.** A replay returns the current state, not a stored result.
+
+### 3. Device encryption (closes B.8 and ADR 0028 §5)
+
+- One AES-GCM 256-bit key per person per device, created with WebCrypto as **non-extractable**
+  (`extractable: false`) and stored as a `CryptoKey` in IndexedDB.
+- **Every Mi Sueño record on the device is encrypted with it, not only notes:** diary, habits,
+  routines, notes, **the local copy of the in-therapy flag, the local Reto state**, settings and the
+  outbox. IndexedDB keys and indexes contain only opaque ids and the local date; everything else is
+  inside the ciphertext. Random 96-bit nonce per record; the authenticated data binds the store, the
+  record id and the person.
+- What it gives: no script can export the key (a script injected into the page could still use it while
+  it runs), and deleting the key makes any leftover record unreadable. What it does not give: protection
+  against someone using the unlocked device, or holding a full copy of the browser profile. See open point 1.
+
+### 4. The per-person receive order
+
+The service gives every write it stores for a person a **receive position**: an integer, strictly
+increasing per person, assigned by the service. **It is never a date** and is never compared with a date.
+
+- One counter row per person (`person_sequences`). In the same transaction that stores a write, the
+  service locks that row, adds 1 and stamps the write with the new value. The lock makes writes of one
+  person apply one at a time, in a total order. No AUTO_INCREMENT (in TiDB it is unique but not monotonic
+  across servers), no timestamp, no clock of any device.
+- Every stored write gets a position: diary entries and edits, deletions, habit and routine logs, notes,
+  the in-therapy flag set and clear, Reto start, extend and choose, settings. A record's position is the
+  position of its last write, so an edit received during a freeze is a write received during the freeze.
+- A replayed item keeps its first position and gets no new one. A refused item gets no position.
+- **Anything that decides by position decides as if writes were applied one by one in position order:**
+  the effect of a write depends only on writes with smaller positions. Retos (ADR 0028 §2, §6) evaluates
+  an entry in the transaction that stores it, so for a queue [entry, set flag] the entry is dealt with
+  before the freeze.
+- **Queued offline writes.** One device's outbox reaches the service in the order the device wrote it
+  (section 2), so its positions keep that order however long it was offline: [set flag, entry, clear
+  flag] gives positions p < q < r, and the entry falls inside the freeze.
+- **Two devices.** Writes of different devices interleave in the order the service stores them; there is
+  no merge by local time. If device A sets the flag while device B is offline, B's queued entries
+  received after the set are inside the freeze. If B stays offline across the whole pause and syncs after
+  the clear, its entries come after the clear (ADR 0028 §6 (b), pinned there).
+- **Concurrent flag changes.** The flag has a version. A flag change carries the version the device last
+  knew (counting its own queued changes). If it matches, it is applied. If it does not match: a stale
+  **set** is still applied (pausing is the safe side), and a stale **clear** is refused; the app shows the
+  current value and the person decides again. A refused clear leaves the following items of that queue
+  inside the freeze. See open point 2.
+- `receive_mark` of ADR 0028 refers to this position. "The highest position at the moment of the clear"
+  is the position of the clear write itself.
+
+### 5. Web push: the diary reminder
+
+- **One reminder a day for all of Mi Sueño:** the diary reminder only (ADR 0028 rule 7). Reminder
+  settings per person: on or off, a local time, a time zone, and the local date of the last reminder
+  sent. The dispatch sets that date in the same transaction that decides to send, so a second run on the
+  same day sends nothing. One reminder per person per day, delivered to each of that person's subscribed
+  devices with the same topic, so a newer one replaces an older one.
+- **The text carries no health data.** The payload is a message key only (`{"k":"diary_reminder","v":1}`),
+  encrypted by Web Push (RFC 8291) with VAPID (RFC 8292). The service worker shows the localized text
+  from the bundled locale files: no name, number, rating, Reto, flag or note. The text is
+  `BORRADOR – Orlando` until approved.
+- The wellness service sends its own push, behind a `ReminderChannel` interface with a Web Push adapter.
+  Future native apps add an adapter (FCM or APNs) without changing the reminder rule (T5).
+- Subscriptions live in `somnus_wellness` (ADR 0035). A 404 or 410 from a push service deletes that
+  subscription. A failed send is not retried on another day.
+- VAPID private key in Secret Manager (created by the owner, mounted by reference); the public key is
+  served to the app by the service's config route.
+- Permission is asked only after an explicit tap in the reminder settings, never on load.
+- **iPhone:** push works only when the app is added to the Home Screen. On iOS in a browser tab, the
+  settings show how to add it instead of asking for permission. Checked by hand (T9 checklist).
+- Schedule: Cloud Scheduler calls `/internal/v1/reminders/dispatch` every 15 minutes with its own
+  identity (ADR 0034 §2); reminder times are on a 15-minute grid. This is a functional job, not a warm-up.
+
+### 6. Service worker registration and the CSP
+
+- The service worker is registered from the app's bundled code after load
+  (`navigator.serviceWorker.register("/sw.js")`). **No inline script** in `index.html`; if
+  `vite-plugin-pwa` is approved (B.4), its automatic inline registration is switched off and its
+  registration module is imported from code.
+- No `eval`, `new Function`, string timers or injected `<style>` or `style="…"` markup, in the app or in
+  the service worker. Styles are set through the CSSOM (React `style` props), which the policy allows.
+- The rules are written against the app's current policy (`default-src 'none'; script-src 'self' blob:;
+  connect-src 'self' …; manifest-src 'self'`, Report-Only today). `worker-src` is absent and falls back to
+  `script-src 'self'`, which allows `/sw.js`; the PR that enforces the CSP must keep `'self'` for workers.
+- **A CSP check per library** before it is adopted in B2 or later (vite-plugin-pwa and Workbox, `idb`,
+  `@dnd-kit/core` and `@dnd-kit/sortable`, Motion, `d3-scale`, `d3-time`, the Temporal polyfill): the built
+  bundle is scanned for `eval(`, `new Function` and string timers, and the library's feature runs in the
+  enforced-mode E2E below. A library that needs `unsafe-inline` or `unsafe-eval` is not adopted: stop and
+  ask (brief §4b).
+
+## Tests that prove each rule
+
+Every guard marked (M) is mutation-tested. Playwright runs in Chromium, WebKit and mobile emulation (T9).
+
+| # | Rule | Test |
+|---|---|---|
+| 1 | Shell offline, data never in Cache Storage | E2E offline: the app opens and logs an entry. Cache Storage contains no `/v1/` URL (M: add a `/v1` runtime route and the test fails) |
+| 2 | Local data encrypted, key non-extractable | Unit: `exportKey` on the stored key throws; every IndexedDB value outside ids and the local date is ciphertext, including the flag and Reto state (M: write one store in clear) |
+| 3 | Sign-out and person change wipe | E2E: after sign-out, no Mi Sueño database and no key; with a non-empty outbox offline, the count is shown and nothing is wiped without confirmation; another person's sign-in wipes the first person's data |
+| 4 | Idempotent sync | Integration: the same item twice gives one effect and `replayed`; a gap in `deviceSeq` is refused; an item below the high-water mark after its key was dropped gives `replayed` (M: skip the key check) |
+| 5 | One write route; no kind in logs | Route table test: exactly one Mi Sueño write route. Log test: a flag change produces a request log line identical in shape to a diary write |
+| 6 | Idempotency records hold no kind, payload or date | Schema test on that table (M: add a date column) |
+| 7 | Receive position: per person, strictly increasing, never a date | Concurrency test: 50 parallel writes of one person get distinct, strictly increasing positions in commit order; another person's counter is untouched. Schema test: the position is an integer with no AUTO_INCREMENT and no date column is used for ordering (M: assign positions from a timestamp and a test with a skewed device clock fails) |
+| 8 | Device order across offline queues | Integration: queue [set, entry, clear] → positions in that order, entry inside the freeze; [entry, set] → entry before the freeze and counted (ADR 0028); a replay keeps its first position |
+| 9 | Two devices | Integration: A sets, B's queued entries after it fall inside the freeze; B offline across the pause syncs after the clear → after the clear (pins ADR 0028 §6 (b)) |
+| 10 | Stale flag changes | Integration: a stale set is applied; a stale clear is refused and the flag stays set; following items of that queue fall inside the freeze (M: apply stale clears) |
+| 11 | One reminder a day, no health data | Integration: two dispatch runs on the same local day send once; a person with two devices gets one reminder with one topic. Payload test: the payload is exactly the message key schema; a scan of the reminder text in four locales finds no number and no field of person data (M: add a field to the payload). Architecture: Retos imports no push module (ADR 0028 rule 7) |
+| 12 | Dead subscriptions removed | Integration with a fake push service: 410 deletes the subscription |
+| 13 | Permission only on a tap; iPhone | E2E: no permission prompt on load. Manual iPhone checklist: Home Screen install, permission, reminder received, tap opens the diary |
+| 14 | No inline script; CSP holds in both modes | Build test: `index.html` has no inline `<script>`. E2E with a `securitypolicyviolation` listener under the current Report-Only header: zero violations. **E2E in enforced mode:** the same suite with the policy sent as `Content-Security-Policy` (enforcing): service worker registers, offline works, push subscription works, drag and the calendar render, zero violations (M: add an inline registration script and the enforced test fails) |
+| 15 | CSP check per library | Bundle scan in CI fails on `eval(` or `new Function` in app or service-worker output |
+
+## Conflicts with ADR 0028 and earlier decisions, and how each is closed
+
+1. **ADR 0028 §6 "a counter per person on log entries":** this ADR numbers every write (also flag and Reto
+   writes). That is a superset; "the highest position at the clear" is the clear's own position (section 4).
+2. **ADR 0028 §6 "each device's queue is applied in the order the device wrote it":** guaranteed by
+   `deviceSeq` with gaps refused (section 2).
+3. **ADR 0028 §6 [entry, set flag] counted:** requires the entry to be evaluated before the freeze; closed
+   by "the effect of a write depends only on smaller positions" and evaluation in the storing transaction.
+4. **ADR 0028 §5 left open whether the local flag and Reto state use the non-exportable key:** decided
+   here: yes, every Mi Sueño record (section 3).
+5. **ADR 0028 §4 "the service keeps the keys it has processed":** kept for the last 1,000 items per
+   device, with the `deviceSeq` high-water mark covering older replays.
+6. **ADR 0028 §6 says a flag change "keeps its place in the queue"; this ADR refuses a stale clear:** the
+   place is kept, but a stale clear may be refused; the safe side is to stay paused (open point 2).
+7. **§12 "UUIDv7 everywhere" against "no therapy date":** UUIDv7 carries a time, so idempotency keys and
+   device ids are UUIDv4; they are not entity ids exposed across services.
+8. **"Never add warm-up mechanisms" against a 15-minute schedule:** the schedule is functional (it sends
+   reminders), not a warm-up; frequency is open point 3.
+9. **§5.7 notifications in the worker:** push is sent by the wellness service (ADR 0034, conflict 3).
+10. **CSP Report-Only today, enforced later (S1, Orlando):** no rule relies on enforcement; test 14 runs
+    in both modes.
+
+## Open points for Orlando
+
+1. **Device key strength.** A) A local non-exportable key only (recommended: works offline from a cold
+   start; protects against script export and makes leftovers unreadable). B) The device key is also
+   wrapped by a key the service releases after sign-in (also protects a copied browser profile, but Mi
+   Sueño does not open offline until the device has been online once in that session).
+2. **Stale flag change from another device.** A) A stale set is applied and a stale clear is refused
+   (recommended: the safe side is to stay paused). B) Last received wins for both.
+3. **Reminder schedule.** A) Every 15 minutes (recommended). B) Every 30 minutes. C) Cloud Tasks, one task
+   per person per day (see ADR 0034 open point 3).
+4. **Web Push implementation.** A) An established Web Push library, checked for version, peers and
+   prereleases at B2. B) RFC 8291 and 8292 written on `node:crypto`, no dependency, more code to test.
+
+## Consequences
+
+- The outbox, the device key and the receive position are built in B2, before the diary (B3), because
+  ADR 0028 depends on them.
+- Mi Sueño works offline from the start, with one write route and no data in Cache Storage.
+- Unsynced writes are lost if the person confirms sign-out offline, if another person signs in on the
+  device, or if Safari clears storage after 7 days without use outside the Home Screen.
+- Push depends on browser makers' push services, which see the endpoint and the time, never the content.
+- WebKit and mobile emulation join CI; the iPhone checklist is manual.
