@@ -48,4 +48,4 @@ rollback that pins a named revision can: the plan will want to put
 traffic back on the latest Ready revision. Do not apply that plan to
 undo a rollback you still want.
 
-Min-instances stays 0. Do not rebuild an image to roll back.
+Min-instances stays 0. Do not rebuild an image to roll back. Rollback images are kept at least 30 days.
