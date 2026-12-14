@@ -93,6 +93,7 @@ schemas/openapi/**
 !schemas/openapi/.gitkeep
 !schemas/openapi/identity-service.json
 !schemas/openapi/edge-api.json
+!schemas/openapi/wellness-service.json
 *.gen.ts
 *.gen.json
 
