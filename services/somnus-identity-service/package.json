@@ -18,6 +18,7 @@
     "db:studio:consent": "drizzle-kit studio --config drizzle.consent.config.ts",
     "generate:openapi": "node --import @swc-node/register/esm-register scripts/generate-openapi.ts",
     "db:migrate": "node --import @swc-node/register/esm-register scripts/migrate-dev.ts",
+    "test:passkey-lock": "vitest run --config test/passkey-lock.vitest.config.ts",
     "bootstrap:super-admin": "node --import @swc-node/register/esm-register scripts/bootstrap-super-admin.ts"
   },
   "dependencies": {
