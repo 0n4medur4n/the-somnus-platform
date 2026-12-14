@@ -32,7 +32,7 @@ Morpheo: the embudo v0.2 (`services/morpheo-service/clinical/Morpheo_algoritmo_e
   endpoints are implemented.
 - Stack is pinned in build plan §3: Node 24 LTS, pnpm 12.11.2, NestJS 11 +
   Fastify 5, Drizzle, nestjs-zod; Python 3.13, FastAPI, SQLAlchemy 2.0 sync
-  - PyMySQL, Alembic, uv; WeasyPrint; Brevo; GPT-5.6 via the OpenAI API
+  - PyMySQL, Alembic, uv; WeasyPrint; Brevo; GPT-6 Luna (gpt-6-luna) via the OpenAI API
     behind the provider-abstraction module. No substitutions.
 - i18n: es, en, ca, fr. Default es. No hardcoded user-facing strings.
   Missing keys fail CI.
