@@ -197,20 +197,21 @@ the countries covered by ADR 0033, plus the United States.
 
 - From ADR 0033's text: **Spain** (ES). From its 2026-12-06 amendment, exactly as it names them (ISO
   3166-1 codes): **Canada** (`CA`), **Puerto Rico** (`PR`), and, for Latin America, `MX`, `GT`, `SV`,
-  `HN`, `NI`, `CR`, `PA`, `CU`, `DO`, `HT`, `CO`, `VE`, `EC`, `PE`, `BO`, `CL`, `AR`, `UY`, `PY`.
+  `HN`, `NI`, `CR`, `PA`, `DO`, `HT`, `CO`, `EC`, `PE`, `BO`, `CL`, `AR`, `UY`, `PY`.
   ADR 0033's text names no other country.
 - BR is named by ADR 0033's amendment but is not offered until Mi Sueño has a Portuguese locale (owner
   decision, 2026-12-14).
+- Cuba and Venezuela are excluded from Mi Sueño (owner decision 2026-12-14); this does not change ADR
+  0033.
 - Plus the **United States** (`US`).
 
 Each country and its legal regime is reviewed with a regulatory adviser **before the first real user**:
 the regime that applies, the legal basis, the age of majority (section 3) and any transfer rule. For the
 United States, the review includes the state laws on health data and the age of majority by state (open
-point 1). The adviser's review also covers sanctions and export or trade restrictions that affect offering
-the service in a country; the owner wants this looked at first for **Cuba** (`CU`) and **Venezuela**
-(`VE`). No conclusion is stated about either. **This ADR claims no country as covered and states no legal
-conclusion;** the legal basis (explicit consent is the proposal under the GDPR) is confirmed by the
-adviser for each regime. An unreviewed country cannot activate Mi Sueño (section 3).
+point 1). The adviser reviews sanctions and export restrictions for the listed countries. **This ADR
+claims no country as covered and states no legal conclusion;** the legal basis (explicit consent is the
+proposal under the GDPR) is confirmed by the adviser for each regime. An unreviewed country cannot
+activate Mi Sueño (section 3).
 
 Two residual risks written down:
 
