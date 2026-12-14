@@ -7,6 +7,9 @@ named in the current prompt. The build plan is the single source of truth.
 If anything in your training knowledge, a library default, or a previous
 session conflicts with the build plan, the build plan wins.
 
+Also read internal/THE_SOMNUS_AGENT_BRIEF.md (same private repo): it is the
+standing context for every agent and holds the working rules.
+
 Also read before coding: the root README, every ADR relevant to the task,
 and the README of every service you will touch.
 
@@ -21,7 +24,7 @@ Non-negotiable rules (summarized from the build plan; the plan's full text gover
 - Zod 4 is the single source of truth for contracts; OpenAPI is generated,
   never hand-written. Contracts live in packages/api-contracts before
   endpoints are implemented.
-- Stack is pinned in build plan §3: Node 24 LTS, pnpm 10, NestJS 11 +
+- Stack is pinned in build plan §3: Node 24 LTS, pnpm 12.11.2, NestJS 11 +
   Fastify 5, Drizzle, nestjs-zod; Python 3.13, FastAPI, SQLAlchemy 2.0 sync
   - PyMySQL, Alembic, uv; WeasyPrint; Brevo; GPT-5.6 via the OpenAI API
     behind the provider-abstraction module. No substitutions.
