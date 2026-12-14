@@ -22,9 +22,10 @@ Morpheo: the embudo v0.2 (`services/morpheo-service/clinical/Morpheo_algoritmo_e
 (summarized from the build plan; the plan's full text governs)
 
 - Deployable map: 2 static frontends on Firebase Hosting (Astro marketing,
-  Vite+React SPA) + 5 Cloud Run services (edge-api, identity incl. isolated
+  Vite+React SPA) + 6 Cloud Run services (edge-api, identity incl. isolated
   Consent module, morpheo, report, worker incl. isolated Notification and
-  Audit modules). Never add or split deployables.
+  Audit modules, wellness for Mi Sueño only, ADR 0034). Never add or split
+  deployables beyond these.
 - Minimum instances = 0 everywhere. Never add warm-up mechanisms beyond the
   ones pre-approved in build plan §2.
 - Zod 4 is the single source of truth for contracts; OpenAPI is generated,

@@ -71,7 +71,7 @@ be opened up in phases.
 ## How it is built
 
 A small platform that is cheap to run and has clear boundaries: **three static
-frontends** and **five independent services** on Google Cloud Run.
+frontends** and **six independent services** on Google Cloud Run.
 
 ```text
 Internet
@@ -88,8 +88,10 @@ Internet
               +--> morpheo-service           Python, private
               +--> somnus-report-service     Python, private
               +--> somnus-worker             NestJS, private
-                       includes the isolated Notification,
-                       Audit and Drive modules
+              |        includes the isolated Notification,
+              |        Audit and Drive modules
+              +--> somnus-wellness-service   NestJS, private
+                       Mi Sueño, its own database (ADR 0034)
 ```
 
 | Service | Responsibility |
@@ -99,6 +101,7 @@ Internet
 | [`morpheo-service`](./services/morpheo-service) | The clinical engine: the interview, the rules, the orientation categories and the versioned clinical artifacts |
 | [`somnus-report-service`](./services/somnus-report-service) | HTML and PDF reports, controlled wording, the clinical source library and its search |
 | [`somnus-worker`](./services/somnus-worker) | Email, audit, scheduled jobs (such as automatic deletion) and the team's Drive |
+| [`somnus-wellness-service`](./services/somnus-wellness-service) | Mi Sueño (ADR 0034): its own database, reached only through the edge, no AI. Empty for now: health and version only |
 
 Shared code lives in [`packages/`](./packages): contracts (Zod), errors,
 configuration, observability, internationalisation, the design system and the
