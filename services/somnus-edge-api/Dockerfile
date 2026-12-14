@@ -10,11 +10,11 @@ RUN apk add --no-cache libc6-compat
 RUN corepack enable
 # pnpm-workspace and root package.json must be visible because pnpm
 # resolves the workspace from the package being installed.
-COPY pnpm-workspace.yaml package.json /app/
+COPY pnpm-workspace.yaml package.json pnpm-lock.yaml /app/
 COPY packages /app/packages
 COPY services/somnus-edge-api ./
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
-    pnpm install --frozen-lockfile=false --config.dangerouslyAllowAllBuilds=true --filter @somnus/edge-api...
+    pnpm install --frozen-lockfile --config.dangerouslyAllowAllBuilds=true --filter @somnus/edge-api...
 # Build the @somnus/* workspace packages this service depends on. Their dist/ is
 # gitignored, so in a clean checkout (CI, and any fresh build context) it does
 # not exist yet -- without this, `nest build` cannot resolve @somnus/* imports.
