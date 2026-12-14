@@ -38,6 +38,19 @@ export function parseOpaqueId(value: unknown): UUIDv7 {
   return parsed.data;
 }
 
+/**
+ * A random UUIDv4, for values that must carry no time: Mi Sueño's sync
+ * idempotency keys and device ids (ADR 0036 §2 and its conflict 8). A UUIDv7
+ * embeds its creation time, so it is refused here. These are never entity ids
+ * exposed across services; those stay UUIDv7 (build plan §12).
+ */
+export const UUIDv4Schema = z
+  .string()
+  .uuid()
+  .refine((s) => isValidUuid(s) && extractVersion(s) === 4, {
+    message: "must be a UUIDv4",
+  });
+
 function extractVersion(s: string): number | null {
   // UUID format: xxxxxxxx-xxxx-Mxxx-Nxxx-xxxxxxxxxxxx
   const m = /^([0-9a-f]{8}-[0-9a-f]{4}-)([0-9a-f])([0-9a-f]{3}-)/i.exec(s);
