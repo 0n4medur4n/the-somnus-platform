@@ -18,6 +18,7 @@ import { HealthModule } from "./modules/health/health.module.js";
 import { MeModule } from "./modules/me/me.module.js";
 import { MorpheoModule } from "./modules/morpheo/morpheo.module.js";
 import { OrganizationsModule } from "./modules/organizations/organizations.module.js";
+import { PasskeyModule } from "./modules/passkeys/passkey.module.js";
 import { PlatformInvitationModule } from "./modules/platform-invitation/platform-invitation.module.js";
 import { RegistrationModule } from "./modules/registration/registration.module.js";
 import { ReportsModule } from "./modules/reports/reports.module.js";
@@ -52,6 +53,7 @@ export const ROOT_LOGGER: Logger = createLogger({
     StaffInvitationModule,
     PlatformInvitationModule,
     OrganizationsModule,
+    PasskeyModule,
     MorpheoModule,
     ReportsModule,
     AuthEmailLinkModule,

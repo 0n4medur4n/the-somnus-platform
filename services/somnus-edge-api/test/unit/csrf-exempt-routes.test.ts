@@ -38,6 +38,8 @@ describe("CSRF exemptions", () => {
       "/v1/invitations/accept",
       "/v1/me",
       "/v1/consents",
+      "/v1/passkeys/registration/options",
+      "/v1/passkeys/registration",
     ]) {
       expect(isCsrfExempt(path), path).toBe(false);
     }
