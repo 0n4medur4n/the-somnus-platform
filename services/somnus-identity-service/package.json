@@ -18,6 +18,7 @@
     "db:studio:consent": "drizzle-kit studio --config drizzle.consent.config.ts",
     "generate:openapi": "node --import @swc-node/register/esm-register scripts/generate-openapi.ts",
     "db:migrate": "node --import @swc-node/register/esm-register scripts/migrate-dev.ts",
+    "db:migrate:consent": "node --import @swc-node/register/esm-register scripts/migrate-consent.ts",
     "bootstrap:super-admin": "node --import @swc-node/register/esm-register scripts/bootstrap-super-admin.ts"
   },
   "dependencies": {
