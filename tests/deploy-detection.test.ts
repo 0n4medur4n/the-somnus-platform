@@ -249,6 +249,47 @@ describe("changes that legitimately reach the admin console", () => {
   });
 });
 
+/**
+ * The wellness service (ADR 0034) is the sixth Cloud Run service. A merge that
+ * touches it must build and push its image; nothing else follows from it.
+ */
+describe("the wellness service image is built on merge", () => {
+  it("a wellness-only change selects the wellness service and nothing else", () => {
+    const result = detect(["services/somnus-wellness-service/src/main.ts"]);
+
+    expect(result.services).toEqual(["somnus-wellness-service"]);
+    expect(result.app).toBe(false);
+    expect(result.admin).toBe(false);
+    expect(result.marketing).toBe(false);
+    expect(result.any).toBe(true);
+  });
+
+  it("any file under the service counts, its Dockerfile and migrations included", () => {
+    for (const path of [
+      "services/somnus-wellness-service/Dockerfile",
+      "services/somnus-wellness-service/drizzle/0000_init.sql",
+      "services/somnus-wellness-service/package.json",
+    ]) {
+      expect(detect([path]).services, path).toEqual(["somnus-wellness-service"]);
+    }
+  });
+
+  it("a shared TypeScript package or the lockfile rebuilds it with the other TS services", () => {
+    for (const path of ["packages/api-contracts/src/index.ts", "pnpm-lock.yaml"]) {
+      expect(detect([path]).services, path).toContain("somnus-wellness-service");
+    }
+  });
+
+  it("a first push (no reliable base) rebuilds it too", () => {
+    expect(detect("ALL").services).toContain("somnus-wellness-service");
+  });
+
+  it("a change to another service does not rebuild it", () => {
+    expect(detect(["services/somnus-worker/src/main.ts"]).services).toEqual(["somnus-worker"]);
+    expect(detect(["services/morpheo-service/app/main.py"]).services).toEqual(["morpheo-service"]);
+  });
+});
+
 describe("the pipeline still reports nothing to do when nothing relevant changed", () => {
   it("a docs-only change deploys none of it", () => {
     const result = detect(["docs/runbooks/promotion-pipeline.md", "README.md"]);

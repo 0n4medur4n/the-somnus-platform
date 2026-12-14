@@ -121,6 +121,9 @@ jobs:
           { $shared_ts || touched '^services/somnus-worker/'; }           && services+=("somnus-worker")
           { $shared_py || touched '^services/morpheo-service/'; }         && services+=("morpheo-service")
           { $shared_py || touched '^services/somnus-report-service/'; }   && services+=("somnus-report-service")
+          # Built and pushed on merge only. Not in the manual dispatch list yet: no
+          # Cloud Run service exists for it until its Terraform is applied (ADR 0034).
+          { $shared_ts || touched '^services/somnus-wellness-service/'; } && services+=("somnus-wellness-service")
 
           marketing=false; { $shared_ts || touched '^apps/somnus-marketing/'; } && marketing=true
           app=false;       { $shared_ts || touched '^apps/somnus-app/|^scripts/check-hosting-bundle\.|^firebase\.json$|^\.github/workflows/deploy-environment\.yml$'; } && app=true
