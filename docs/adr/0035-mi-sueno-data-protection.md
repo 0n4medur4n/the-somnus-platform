@@ -60,6 +60,9 @@ sign-up (B.1, D13). T7: only the person sees their data.
 - **The person declares their country and their age at sign-up.** The country suggested from the
   connection's IP (the edge's place code, section 8) only pre-selects an option; it never decides. The
   declared country wins.
+- **The age is a declaration and is not verified:** no document is requested and nothing is checked
+  against any record. Whether a self-declaration is enough in each country of section 9's list is open
+  point 3, for the regulatory adviser; no legal conclusion is stated here.
 - The ages of majority are Mi Sueño content: a versioned file in `docs/product/mi-sueno/age/` (the
   "table"), validated by Zod, one entry per country of section 9 with the age, its source, the reviewer
   and the review date. **No value is written until the regulatory adviser has reviewed that country**; no
@@ -194,16 +197,20 @@ the countries covered by ADR 0033, plus the United States.
 
 - From ADR 0033's text: **Spain** (ES). From its 2026-12-06 amendment, exactly as it names them (ISO
   3166-1 codes): **Canada** (`CA`), **Puerto Rico** (`PR`), and, for Latin America, `MX`, `GT`, `SV`,
-  `HN`, `NI`, `CR`, `PA`, `CU`, `DO`, `HT`, `CO`, `VE`, `EC`, `PE`, `BO`, `CL`, `AR`, `UY`, `PY`, `BR`.
+  `HN`, `NI`, `CR`, `PA`, `CU`, `DO`, `HT`, `CO`, `VE`, `EC`, `PE`, `BO`, `CL`, `AR`, `UY`, `PY`.
   ADR 0033's text names no other country.
+- BR is named by ADR 0033's amendment but is not offered until Mi Sueño has a Portuguese locale (owner
+  decision, 2026-12-14).
 - Plus the **United States** (`US`).
 
 Each country and its legal regime is reviewed with a regulatory adviser **before the first real user**:
 the regime that applies, the legal basis, the age of majority (section 3) and any transfer rule. For the
 United States, the review includes the state laws on health data and the age of majority by state (open
-point 1). **This ADR claims no country as covered and states no legal conclusion;** the legal basis
-(explicit consent is the proposal under the GDPR) is confirmed by the adviser for each regime. An
-unreviewed country cannot activate Mi Sueño (section 3).
+point 1). The adviser's review also covers sanctions and export or trade restrictions that affect offering
+the service in a country; the owner wants this looked at first for **Cuba** (`CU`) and **Venezuela**
+(`VE`). No conclusion is stated about either. **This ADR claims no country as covered and states no legal
+conclusion;** the legal basis (explicit consent is the proposal under the GDPR) is confirmed by the
+adviser for each regime. An unreviewed country cannot activate Mi Sueño (section 3).
 
 Two residual risks written down:
 
@@ -293,6 +300,8 @@ Every guard marked (M) is mutation-tested.
    drawn here. Until it is closed, the United States cannot activate Mi Sueño.
 2. **For Orlando: the TiDB backup retention value** to set when it is raised (today 1 day, to be verified in
    the console; B.8). It sets N in the person's text and the DPIA.
+3. **For the regulatory adviser: the age self-declaration.** Whether a declared, unverified age (section 3)
+   is enough in each country of section 9's list. No conclusion is drawn here.
 
 ## Consequences
 

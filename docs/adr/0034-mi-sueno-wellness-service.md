@@ -164,11 +164,13 @@ Storage role (ADR 0035). The `ci-run-deployer` and `ci-image-builder` identities
   1. **Nothing is created until Orlando issues a numbered task**, and **no Terraform apply without
      Orlando**: he reviews and applies every plan.
   2. **Mi Sueño is off for everyone except the listed test accounts, decided on the server**, not only
-     hidden in the interface. The list is a configuration value of opaque user ids (no email), set through
-     Terraform for the edge and the wellness service. The edge answers every `/v1/mi-sueno/*` route and the
-     reminder relay with 404 for any account not on the list, without calling the wellness service; the
-     wellness service checks the same list again and refuses. An empty or missing list means off for all.
-     The app shows no Mi Sueño entry and registers no push subscription for an account that is not listed.
+     hidden in the interface. The list is a configuration value of opaque user ids (no email), read by the
+     edge and the wellness service. **The list is never committed to the repository, which is public:** no
+     real id appears in any tracked file. Where the value lives is decided in the Terraform task, with
+     Orlando. The edge answers every `/v1/mi-sueno/*` route and the reminder relay with 404 for any
+     account not on the list, without calling the wellness service; the wellness service checks the same
+     list again and refuses. An empty or missing list means off for all. The app shows no Mi Sueño entry
+     and registers no push subscription for an account that is not listed.
   3. **Test accounts are clearly marked and deleted when testing ends.** Each uses an address reserved for
      tests and a display name that starts with a fixed test marker; Orlando keeps the register of test
      accounts outside the repository. When testing ends, each account goes through the normal account
