@@ -40,6 +40,30 @@ function firestoreHost(): string {
   return host;
 }
 
+/**
+ * The emulator stamps `iat` on the current second. firebase-admin rejects the
+ * token when that second is still ahead of this process, by as little as one
+ * second, and the session endpoint turns that into a 401. Wait only for that
+ * gap. A token more than two seconds early is not clock skew; the caller posts
+ * it once and the 401 stands.
+ */
+export function waitUntilTokenIsIssued(idToken: string): Promise<void> {
+  const payload = idToken.split(".")[1];
+  if (payload === undefined) return Promise.resolve();
+  let iat: unknown;
+  try {
+    iat = (JSON.parse(Buffer.from(payload, "base64url").toString()) as { iat?: unknown }).iat;
+  } catch {
+    return Promise.resolve();
+  }
+  if (typeof iat !== "number" || !Number.isFinite(iat)) return Promise.resolve();
+  const ahead = iat * 1000 - Date.now();
+  if (ahead <= 0 || ahead > 2000) return Promise.resolve();
+  return new Promise((resolve) => {
+    setTimeout(resolve, ahead);
+  });
+}
+
 /** Create a user in the Auth emulator and return a real, valid ID token for it. */
 export async function signUpTestUser(
   email: string,
@@ -57,6 +81,7 @@ export async function signUpTestUser(
   if (!json.idToken || !json.localId) {
     throw new Error(`Auth emulator signUp failed: ${JSON.stringify(json)}`);
   }
+  await waitUntilTokenIsIssued(json.idToken);
   return { idToken: json.idToken, uid: json.localId };
 }
 
