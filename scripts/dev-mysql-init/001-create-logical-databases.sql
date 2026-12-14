@@ -20,3 +20,9 @@ CREATE DATABASE IF NOT EXISTS somnus_consent
 -- deployable, with its own Alembic history (alembic_content.ini).
 CREATE DATABASE IF NOT EXISTS somnus_content
   CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+
+-- Mi Sueño's own database, owned by somnus-wellness-service (ADR 0034 §3).
+-- LOCAL only: in every real environment the owner creates the database and its
+-- own user by hand.
+CREATE DATABASE IF NOT EXISTS somnus_wellness
+  CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;

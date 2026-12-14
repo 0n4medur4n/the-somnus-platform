@@ -1,0 +1,2 @@
+-- Down migration for 0000_init: it created no table, so there is nothing to drop.
+-- The runner then drops __drizzle_migrations, which leaves the database empty.

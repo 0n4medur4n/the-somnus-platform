@@ -5,6 +5,8 @@
 #   - mysql:      MySQL 8 acting as a TiDB Cloud stand-in (build plan §3.9).
 #                 Logical databases are created by the per-service migrations
 #                 in later phases; here we only need an empty MySQL 8.
+#                 The logical databases themselves (somnus_wellness included,
+#                 ADR 0034) come from scripts/dev-mysql-init, local only.
 #   - firebase:   Firebase emulators (Auth + Firestore + Storage) used by the
 #                 edge API (Phase 8) and frontends (Phase 9). At Phase 1.1
 #                 we only require the container to come up; no code calls it yet.
