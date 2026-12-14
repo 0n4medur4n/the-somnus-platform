@@ -68,6 +68,12 @@ locals {
     "roles/monitoring.metricWriter",
     "roles/cloudtrace.agent",
   ]
+
+  # 30 days. Soft delete, not versioning: a deleted or overwritten object
+  # stays recoverable, and only if it is deleted after this takes effect.
+  # ADR 0019 said a deletion is final; this is a recovery window, and the
+  # ADR is amended in a separate docs change.
+  object_recovery_seconds = 2592000
 }
 
 module "project_apis_backend" {
@@ -168,6 +174,10 @@ module "run_edge_api" {
   service_name          = "somnus-edge-api"
   service_account_email = module.sa_edge_api.email
   public                = true
+  # The IP-to-place database for the emergency numbers (ADR 0033) is about
+  # 125 MB in memory once the first interview loads it, plus the file cache:
+  # the edge measured 82% of 512 MiB with it. 1 GiB leaves room under load.
+  memory = "1Gi"
   env_vars = {
     LOG_LEVEL          = "info"
     LOG_FORMAT         = "json"
@@ -284,19 +294,31 @@ module "run_morpheo" {
     LOG_LEVEL    = "info"
     LOG_FORMAT   = "json"
     SERVICE_NAME = "morpheo-service"
-    # The AI of v0.2 p. 14 is OFF (owner decision 2026-11-03: no paid AI, and no
-    # patient text leaves for a model). The interview asks every question. It
-    # also has no OPENAI_API_KEY mounted, so a flipped flag could not send
-    # anything either: both must be put back to turn it on.
-    AI_EXTRACTION_ENABLED = "false"
+    # The interview in Spanish, Catalan, English and French (owner decision
+    # 2026-11-21; ADR 0020, amendment of 21/11/2026). Each language is loaded
+    # and checked at startup; taking one out of this list holds new interviews
+    # asked in it in Spanish, with no redeploy of the image.
+    FUNNEL_LOCALES = "es,ca,en,fr"
+    # The AI of v0.2 p. 14 is always on, in every language (ADR 0031, owner
+    # decision 2026-11-25): set here, not left to a code default.
+    AI_EXTRACTION_ENABLED = "true"
+    # The one-page report (ADR 0022). It also feeds Z2: with it on, Z2 shows the
+    # possible problem and the next step before «¿Qué le facilitaría seguir este
+    # plan?» (owner decision 2026-12-01, ADR 0022 amendment). Set here, not left
+    # to a code default; "false" would bring back a Z2 with no explanation.
+    REPORT_V3_ENABLED = "true"
   }
   secret_env_vars = {
     DATABASE_URL = { secret_id = "morpheo-db-url", version = "latest" }
+    # The key the AI needs (always on: AI_EXTRACTION_ENABLED above, ADR 0031).
+    # The OpenAI endpoint is the code default. The same key report uses.
+    OPENAI_API_KEY = { secret_id = "OPENAI_API_KEY", version = "latest" }
   }
   labels = { app = "somnus", service = "morpheo", env = var.env }
 
   depends_on = [
     module.project_apis_backend,
+    google_secret_manager_secret_iam_member.morpheo_openai_api_key,
   ]
 }
 
@@ -333,10 +355,13 @@ module "run_report" {
     CORPUS_FILES_BUCKET = module.corpus_files_bucket.bucket_name
     # Proofreading Drive documents with Gemini on Vertex AI in the EU (ADR 0019),
     # with this service's own identity (roles/aiplatform.user below): no key.
-    PROOFREAD_ENABLED = "true"
-    PROOFREAD_MODEL   = "gemini-3.5-flash"
-    VERTEX_PROJECT    = var.project_id
-    VERTEX_LOCATION   = var.region
+    # Drive translation is on. Proofread thinking is low.
+    PROOFREAD_ENABLED  = "true"
+    PROOFREAD_MODEL    = "gemini-3.5-flash"
+    PROOFREAD_THINKING = "low"
+    TRANSLATE_ENABLED  = "true"
+    VERTEX_PROJECT     = var.project_id
+    VERTEX_LOCATION    = var.region
   }
   # OPENAI_API_KEY: embeddings, and the AI wording job
   # (`python -m report.jobs.generate_rewrites`, GPT-6 Luna at xhigh effort -- the
@@ -470,10 +495,12 @@ module "reports_bucket" {
 
 # --- Storage: profile photos (build plan §9 "controlled attachments") ---
 #
-# Personal data under the right to erasure: no versioning and no soft delete,
-# so removing a photo -- or the account -- removes it for good. Only edge-api
-# reads and writes it; the SPA reaches a photo through an authenticated
-# edge-api route, never the bucket.
+# Personal data under the right to erasure: no versioning. Soft delete keeps
+# a deleted or overwritten object for 30 days. ADR 0018 said a removal is
+# final; this is a recovery window, and the ADR is amended in a separate
+# docs change. It applies only to objects deleted after it takes effect.
+# The lifecycle rule is unchanged. Only edge-api reads and writes it; the
+# SPA reaches a photo through an authenticated edge-api route, never the bucket.
 module "profile_photos_bucket" {
   source                        = "../../modules/cloud-storage-bucket"
   project_id                    = var.project_id
@@ -481,7 +508,7 @@ module "profile_photos_bucket" {
   bucket_name                   = "${var.project_id}-profile-photos"
   writer_members                = [module.sa_edge_api.member]
   versioning                    = false
-  soft_delete_retention_seconds = 0
+  soft_delete_retention_seconds = local.object_recovery_seconds
 
   depends_on = [module.project_apis_backend]
 }
@@ -490,10 +517,11 @@ module "profile_photos_bucket" {
 #
 # End-to-end encrypted in the admin console: the bucket holds ciphertext,
 # public keys and folder manifests, nothing the platform can read. No database
-# (the owner chose against TiDB for it) and no secret. No versioning and no
-# soft delete: a folder owner's permanent delete, a key reset or an account
-# erasure removes the objects for good, and nothing deleted keeps costing.
-# Only the worker reads and writes it.
+# (the owner chose against TiDB for it) and no secret. No versioning. Soft
+# delete keeps a deleted or overwritten object for 30 days: ADR 0019 said a
+# deletion is final; this is a recovery window, and the ADR is amended in a
+# separate docs change. It applies only to objects deleted after it takes
+# effect. The lifecycle rule is unchanged. Only the worker reads and writes it.
 module "staff_drive_bucket" {
   source                        = "../../modules/cloud-storage-bucket"
   project_id                    = var.project_id
@@ -501,7 +529,7 @@ module "staff_drive_bucket" {
   bucket_name                   = "${var.project_id}-staff-drive"
   writer_members                = [module.sa_worker.member]
   versioning                    = false
-  soft_delete_retention_seconds = 0
+  soft_delete_retention_seconds = local.object_recovery_seconds
 
   depends_on = [module.project_apis_backend]
 }
@@ -509,18 +537,44 @@ module "staff_drive_bucket" {
 # --- Storage: reference-corpus originals (owner decision 2026-10-18) ---
 #
 # The PDF and Word files admins upload to the corpus, kept as uploaded so they
-# can be viewed and downloaded again. Admin-authored and not re-derivable, so
-# Google's default soft delete stays on (deleted objects recoverable for 7 days);
-# no versioning, because every object name carries its SHA-256 and is written
-# once. Only the report service's corpus module reads and writes it; the
-# console downloads through edge-api, never from the bucket.
+# can be viewed and downloaded again. Admin-authored and not re-derivable. No
+# versioning, because every object name carries its SHA-256 and is written
+# once. Soft delete is 30 days, not Google's 7-day default: ADR 0019 said a
+# deletion is final; this is a recovery window, and the ADR is amended in a
+# separate docs change. It applies only to objects deleted after it takes
+# effect. The lifecycle rule is unchanged. Only the report service's corpus
+# module reads and writes it; the console downloads through edge-api, never
+# from the bucket.
 module "corpus_files_bucket" {
-  source         = "../../modules/cloud-storage-bucket"
-  project_id     = var.project_id
-  region         = var.region
-  bucket_name    = "${var.project_id}-corpus-files"
-  writer_members = [module.sa_report.member]
-  versioning     = false
+  source                        = "../../modules/cloud-storage-bucket"
+  project_id                    = var.project_id
+  region                        = var.region
+  bucket_name                   = "${var.project_id}-corpus-files"
+  writer_members                = [module.sa_report.member]
+  versioning                    = false
+  soft_delete_retention_seconds = local.object_recovery_seconds
+
+  depends_on = [module.project_apis_backend]
+}
+
+# --- Storage: database exports (owner decision 2026-11-11) ---
+#
+# Dump files. No service account and no IAM binding: how TiDB Cloud
+# authenticates to Cloud Storage is unverified and is decided later.
+# Versioning stays off. Soft delete keeps a deleted or overwritten object
+# for 30 days: ADR 0019 said a deletion is final; this is a recovery window,
+# and the ADR is amended in a separate docs change. It applies only to
+# objects deleted after it takes effect. Live objects older than 90 days
+# are deleted. Labels are unset, as on every other bucket this module
+# creates. force_destroy stays the module default, false.
+module "db_exports_bucket" {
+  source                         = "../../modules/cloud-storage-bucket"
+  project_id                     = var.project_id
+  region                         = var.region
+  bucket_name                    = "${var.project_id}-db-exports"
+  versioning                     = false
+  soft_delete_retention_seconds  = local.object_recovery_seconds
+  delete_live_objects_after_days = 90
 
   depends_on = [module.project_apis_backend]
 }
@@ -588,17 +642,16 @@ removed {
 #
 # Least privilege, and narrower than the project: `local.baseline_roles` grants
 # no Secret Manager access to any runtime service account, and this does not
-# change that. It grants ONE service account read on ONE secret -- the same shape
-# the seven database/cookie secrets already have, which were granted by hand.
+# change that. Each binding grants one service account read on one secret -- the
+# same shape the seven database/cookie secrets already have, which were granted
+# by hand.
 #
-# Only the report service embeds: the Index A batch job (Checkpoint 11.3/16.0)
+# The report service embeds: the Index A batch job (Checkpoint 11.3/16.0)
 # and the Index B corpus indexer (Checkpoint 16.4) both read OPENAI_API_KEY
-# through `report.settings.config`. No other service has any use for it, so no
-# other service account is named here.
+# through `report.settings.config`. Morpheo reads the same key: extraction is
+# on by the code default, and the OpenAI endpoint is the code default.
 #
 # The secret itself is referenced, never created -- see the secrets note above.
-# This is the one binding that does not exist yet, so it is the one thing in this
-# change that a plan should propose.
 data "google_secret_manager_secret" "openai_api_key" {
   project   = var.project_id
   secret_id = "OPENAI_API_KEY"
@@ -611,9 +664,14 @@ resource "google_secret_manager_secret_iam_member" "report_openai_api_key" {
   member    = module.sa_report.member
 }
 
-# morpheo no longer reads this key: its AI (extraction from the person's narrative
-# and the risk screen) was switched off on 2026-11-03, and the binding that let it
-# read the key went with it.
+# Morpheo reads the same key: its AI is always on (AI_EXTRACTION_ENABLED = "true"
+# on the service, ADR 0031). The OpenAI endpoint is the code default.
+resource "google_secret_manager_secret_iam_member" "morpheo_openai_api_key" {
+  project   = var.project_id
+  secret_id = data.google_secret_manager_secret.openai_api_key.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = module.sa_morpheo.member
+}
 
 # --- The reference corpus's database URL (Addendum B §B3) ---
 #
@@ -710,6 +768,7 @@ module "cleanup_claim_tokens" {
   depends_on = [module.project_apis_backend, module.iam_worker]
 }
 
+# Not live, deletes data, pending review.
 # --- Retention: Morpheo case records after 24 months (ADR 0024) ---
 #
 # Every interview has a case record that outlives the interview itself. The
@@ -720,6 +779,8 @@ module "cleanup_claim_tokens" {
 # them. The period itself lives in the worker (FUNNEL_CASE_RETENTION_MONTHS).
 
 module "cleanup_funnel_cases" {
+  count = var.cleanup_funnel_cases_enabled ? 1 : 0
+
   source                     = "../../modules/cloud-scheduler-job"
   project_id                 = var.project_id
   region                     = var.region
@@ -733,6 +794,7 @@ module "cleanup_funnel_cases" {
   depends_on = [module.project_apis_backend, module.iam_worker]
 }
 
+# Not live, deletes data, pending review.
 # --- Retention: the delivery log after 90 days (ADR 0025) ---
 #
 # The Notification module logs every email it sends, with the recipient's address,
@@ -741,6 +803,8 @@ module "cleanup_funnel_cases" {
 # erases a person's records at once; this clears the rest.
 
 module "cleanup_notification_log" {
+  count = var.cleanup_notification_log_enabled ? 1 : 0
+
   source                     = "../../modules/cloud-scheduler-job"
   project_id                 = var.project_id
   region                     = var.region
@@ -850,11 +914,16 @@ resource "google_firestore_database" "sessions" {
   location_id = var.region
   type        = "FIRESTORE_NATIVE"
 
-  # Sessions are short-lived by design and hold no record of clinical value, so
-  # the documented `terraform destroy` path in the dev runbook stays usable.
-  # Staging and production should NOT copy this without a deliberate decision.
-  delete_protection_state = "DELETE_PROTECTION_DISABLED"
+  # Sessions hold no clinical record, so point-in-time recovery and backup
+  # schedules stay off (owner decision 2026-11-11). Delete protection is on,
+  # and prevent_destroy makes a plan that would destroy this database fail.
+  # deletion_policy stays DELETE: the protection is what blocks the destroy.
+  delete_protection_state = "DELETE_PROTECTION_ENABLED"
   deletion_policy         = "DELETE"
+
+  lifecycle {
+    prevent_destroy = true
+  }
 
   depends_on = [module.project_apis_backend]
 }
@@ -866,7 +935,9 @@ resource "google_firestore_database" "sessions" {
 # stayed here. With a TTL policy Firestore deletes the document after `expiresAt`
 # (typically within a day of it). Account deletion removes the person's sessions
 # at once; this is what clears the ones nobody asked to erase.
+# Not live, deletes data, pending review.
 resource "google_firestore_field" "sessions_ttl" {
+  count      = var.sessions_ttl_enabled ? 1 : 0
   project    = var.project_id
   database   = google_firestore_database.sessions.name
   collection = "sessions"
@@ -877,7 +948,9 @@ resource "google_firestore_field" "sessions_ttl" {
 
 # The sign-in-link throttle keeps a hash of the address and the time of the last
 # link. It only matters for a minute; the policy removes it long after that.
+# Not live, deletes data, pending review.
 resource "google_firestore_field" "sign_in_link_throttle_ttl" {
+  count      = var.sign_in_link_throttle_ttl_enabled ? 1 : 0
   project    = var.project_id
   database   = google_firestore_database.sessions.name
   collection = "sign_in_link_throttle"

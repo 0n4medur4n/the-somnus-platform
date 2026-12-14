@@ -17,8 +17,10 @@ from morpheo.funnel.informe import (
     informe_artifact,
     parse,
     sentences,
+    z2_plan,
 )
 from morpheo.funnel.interview import Answer, Interview, next_step
+from morpheo.funnel.locales import bundle
 from morpheo.funnel.rules import evaluate
 from morpheo.funnel.vignettes import load_vignettes, scripted_answer
 from morpheo.instruments.definitions import load_registry
@@ -96,6 +98,53 @@ def test_the_action_sentence_exists_in_every_approved_template() -> None:
             continue
         assert template in texts, template
         assert max(wanted) < len(sentences(texts[template])), template
+
+
+@pytest.mark.parametrize("locale", ["es", "ca", "en", "fr"])
+def test_the_z2_sentences_exist_in_every_approved_template_in_every_language(locale: str) -> None:
+    """A template change that moves its problem or step sentence fails here, not in Z2."""
+    b = bundle(locale)
+    texts = dict(b.artifact.templates) | {k: d.text for k, d in b.catalogue.drafts.items()}
+    table = b.informe.raw["z2"]
+    assert "T_SEGURIDAD" not in table  # an emergency stops before Z2
+    for template, wanted in table.items():
+        if template.startswith("_"):
+            continue
+        assert template in texts, template
+        assert 1 <= len(wanted) <= 2, template  # a short explanation, not the report
+        assert wanted == sorted(set(wanted)), template
+        assert max(wanted) < len(sentences(texts[template])), (locale, template)
+
+
+def test_z2_names_the_possible_insomnia_and_its_therapy() -> None:
+    _, _, result = _run("FT-1")
+    assert result.accion_principal == "TERAPIA"
+    assert z2_plan(I, result) == (
+        "Esto encaja con un posible insomnio persistente.",
+        "Le proponemos una terapia específica para el insomnio, llamada TCC-I.",
+    )
+
+
+def test_z2_has_no_plan_in_an_emergency() -> None:
+    _, _, result = _run("V-09")
+    assert z2_plan(I, result) == ()
+
+
+def test_z2_skips_an_orientation_with_no_plan_to_explain() -> None:
+    raw = copy.deepcopy(RAW)
+    del raw["z2"]["T_INSOMNIO"]
+    _, _, result = _run("FT-1")
+    insomnia = dict(result.texts)["T_INSOMNIO"]
+    plan = z2_plan(parse(raw, A, C), result)
+    # Never a sentence of the orientation left out; the next listed one, or nothing.
+    assert not any(sentence in insomnia for sentence in plan)
+
+
+def test_the_loader_refuses_a_z2_entry_for_a_template_that_does_not_exist() -> None:
+    raw = copy.deepcopy(RAW)
+    raw["z2"]["T_INVENTADA"] = [0]
+    with pytest.raises(InformeError, match="T_INVENTADA"):
+        parse(raw, A, C)
 
 
 def test_what_the_person_confirmed_is_the_summary_they_saw_in_z1() -> None:

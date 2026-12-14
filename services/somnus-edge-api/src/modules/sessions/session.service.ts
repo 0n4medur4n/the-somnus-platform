@@ -1,10 +1,46 @@
 import { Injectable } from "@nestjs/common";
 import { UUIDv7 } from "@somnus/api-contracts";
+import { ErrorCode, SomnusError } from "@somnus/errors";
 import { Timestamp } from "firebase-admin/firestore";
 import { FirebaseService } from "../../infrastructure/firebase/firebase.service.js";
+import { type SessionClient } from "./classify-session.js";
 
 /** Firestore collection holding server-side sessions (build plan §9: short-lived session lookup). */
 const SESSIONS_COLLECTION = "sessions";
+
+/** Console idle limit (ADR 0027 decision 8). A web session does not use it. */
+export const CONSOLE_IDLE_MS = 30 * 60 * 1000;
+
+/** Console absolute limit, measured from `authTime`. It does not move. */
+export const CONSOLE_ABSOLUTE_MS = 10 * 60 * 60 * 1000;
+
+/**
+ * A console request newer than this does not write `lastSeenAt` again.
+ * The idle deadline stays on the older mark, so the session can end up to
+ * this long before 30 minutes have passed since the last real request.
+ */
+export const LAST_SEEN_INTERVAL_MS = 60 * 1000;
+
+export type ConsoleAccess = { ok: false } | { ok: true; writeLastSeen: boolean };
+
+/**
+ * Console session still inside both limits, and whether this request should
+ * store a new `lastSeenAt`. Missing `authTime` fails closed. Missing
+ * `lastSeenAt` measures idle from `authTime` and asks for a write.
+ */
+export function consoleAccess(
+  now: Date,
+  authTime: Date | undefined,
+  lastSeenAt: Date | undefined,
+): ConsoleAccess {
+  if (authTime === undefined) return { ok: false };
+  if (now.getTime() >= authTime.getTime() + CONSOLE_ABSOLUTE_MS) return { ok: false };
+  const seen = lastSeenAt ?? authTime;
+  if (now.getTime() >= seen.getTime() + CONSOLE_IDLE_MS) return { ok: false };
+  const writeLastSeen =
+    lastSeenAt === undefined || now.getTime() - lastSeenAt.getTime() >= LAST_SEEN_INTERVAL_MS;
+  return { ok: true, writeLastSeen };
+}
 
 export type SessionRecord = {
   sessionId: string;
@@ -19,6 +55,23 @@ export type SessionRecord = {
   // brand-new session has only the Firebase identity; edge-api asks
   // identity for the Somnus id once and caches it here.
   somnusUserId: string | null;
+  /**
+   * Recorded when the session is created. Absent on documents written
+   * before that. A reader does not invent them and does not write them
+   * back: a missing `client` is not an app session and not a console one.
+   */
+  client?: SessionClient;
+  /** How the person signed in. `email_link` for the current sign-in route. */
+  amr?: readonly string[];
+  /** When that sign-in was verified. Not moved by a later read or by step-up. */
+  authTime?: Date;
+  /** Null until a step-up is recorded. Absent on older documents. */
+  stepUpAt?: Date | null;
+  /**
+   * Last console request that was allowed to move the idle window.
+   * Absent on web sessions and on documents written before this field.
+   */
+  lastSeenAt?: Date;
 };
 
 type SessionDoc = {
@@ -29,6 +82,11 @@ type SessionDoc = {
   expiresAt: Timestamp;
   revokedAt: Timestamp | null;
   somnusUserId?: string | null;
+  client?: SessionClient;
+  amr?: string[];
+  authTime?: Timestamp;
+  stepUpAt?: Timestamp | null;
+  lastSeenAt?: Timestamp;
 };
 
 /**
@@ -64,10 +122,32 @@ export class SessionService {
     emailVerified?: boolean;
     ttlSeconds: number;
     now?: Date;
+    client: SessionClient;
+    amr: readonly string[];
+    authTime: Date;
+    stepUpAt: Date | null;
+    /** The request's correlation id, when this create is serving an HTTP call. */
+    correlationId?: string;
   }): Promise<SessionRecord> {
     const now = input.now ?? new Date();
-    const expiresAt = new Date(now.getTime() + input.ttlSeconds * 1000);
+    // A console token whose auth_time is already 10 hours old would be stored
+    // with an expiresAt in the past and fail on its first request. Refuse
+    // before the write. The message stays the generic unauthenticated one.
+    if (
+      input.client === "console" &&
+      now.getTime() >= input.authTime.getTime() + CONSOLE_ABSOLUTE_MS
+    ) {
+      throw new SomnusError(ErrorCode.UNAUTHENTICATED, "Authentication is required.", {
+        correlationId: input.correlationId ?? "sessions",
+      });
+    }
+    const ttlEnd = new Date(now.getTime() + input.ttlSeconds * 1000);
+    const absoluteEnd =
+      input.client === "console" ? new Date(input.authTime.getTime() + CONSOLE_ABSOLUTE_MS) : null;
+    const expiresAt =
+      absoluteEnd !== null && absoluteEnd.getTime() < ttlEnd.getTime() ? absoluteEnd : ttlEnd;
     const sessionId = UUIDv7();
+    const amr = [...input.amr];
     const doc: SessionDoc = {
       firebaseUid: input.firebaseUid,
       email: input.email,
@@ -76,6 +156,11 @@ export class SessionService {
       expiresAt: Timestamp.fromDate(expiresAt),
       revokedAt: null,
       somnusUserId: null,
+      client: input.client,
+      amr,
+      authTime: Timestamp.fromDate(input.authTime),
+      stepUpAt: input.stepUpAt === null ? null : Timestamp.fromDate(input.stepUpAt),
+      ...(input.client === "console" ? { lastSeenAt: Timestamp.fromDate(now) } : {}),
     };
     await this.collection.doc(sessionId).set(doc);
     return {
@@ -87,13 +172,20 @@ export class SessionService {
       expiresAt,
       revokedAt: null,
       somnusUserId: null,
+      client: input.client,
+      amr,
+      authTime: input.authTime,
+      stepUpAt: input.stepUpAt,
+      ...(input.client === "console" ? { lastSeenAt: now } : {}),
     };
   }
 
   /**
    * Memoize the resolved internal Somnus user id on the session
    * (build plan §20 Checkpoint 8.2). Idempotent: writing the same id
-   * again is harmless. A no-op if the session no longer exists.
+   * again is harmless. A no-op if the session no longer exists. The
+   * update names only `somnusUserId`, so client, amr, authTime and
+   * stepUpAt stay as they were written at creation.
    */
   async setSomnusUserId(sessionId: string, somnusUserId: string): Promise<void> {
     const ref = this.collection.doc(sessionId);
@@ -104,16 +196,36 @@ export class SessionService {
 
   /**
    * Returns the active session, or null if it is missing, revoked, or
-   * expired. The single Firestore read here is the per-request
-   * revocation + expiry check -- there is no cached copy to go stale.
+   * expired. A console session is also null once it has been idle for 30
+   * minutes or once `authTime` is 10 hours old. A web session is not.
+   * The only write is `lastSeenAt`, and only for a console session that
+   * is still allowed, and at most once a minute.
    */
   async validate(sessionId: string, now: Date = new Date()): Promise<SessionRecord | null> {
     const snapshot = await this.collection.doc(sessionId).get();
     if (!snapshot.exists) return null;
-    const data = snapshot.data() as SessionDoc;
+    const raw = snapshot.data() as Record<string, unknown>;
+    const data = raw as SessionDoc;
     if (data.revokedAt !== null) return null;
     const expiresAt = data.expiresAt.toDate();
     if (expiresAt.getTime() <= now.getTime()) return null;
+    // Older documents have none of these. A value that is not the shape
+    // written at creation is ignored. A missing `client` stays missing:
+    // it is not treated as console.
+    const client = recordedClient(raw["client"]);
+    const amr = recordedAmr(raw["amr"]);
+    const authTime = recordedTime(raw["authTime"]);
+    const stepUpAt = recordedStepUp(raw["stepUpAt"]);
+    const storedLastSeen = recordedTime(raw["lastSeenAt"]);
+    let lastSeenAt = storedLastSeen;
+    if (client === "console") {
+      const access = consoleAccess(now, authTime, storedLastSeen);
+      if (!access.ok) return null;
+      if (access.writeLastSeen) {
+        lastSeenAt = now;
+        await this.collection.doc(sessionId).update({ lastSeenAt: Timestamp.fromDate(now) });
+      }
+    }
     return {
       sessionId,
       firebaseUid: data.firebaseUid,
@@ -123,6 +235,11 @@ export class SessionService {
       expiresAt,
       revokedAt: null,
       somnusUserId: data.somnusUserId ?? null,
+      ...(client === undefined ? {} : { client }),
+      ...(amr === undefined ? {} : { amr }),
+      ...(authTime === undefined ? {} : { authTime }),
+      ...(stepUpAt === undefined ? {} : { stepUpAt }),
+      ...(client === "console" && lastSeenAt !== undefined ? { lastSeenAt } : {}),
     };
   }
 
@@ -162,4 +279,32 @@ export class SessionService {
     if (data.revokedAt !== null) return;
     await ref.update({ revokedAt: Timestamp.fromDate(now) });
   }
+}
+
+function recordedClient(value: unknown): SessionClient | undefined {
+  if (value === "console" || value === "app") return value;
+  return undefined;
+}
+
+function recordedAmr(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const amr: string[] = [];
+  for (const entry of value) {
+    if (typeof entry !== "string") return undefined;
+    amr.push(entry);
+  }
+  return amr;
+}
+
+function recordedTime(value: unknown): Date | undefined {
+  if (value instanceof Timestamp) return value.toDate();
+  return undefined;
+}
+
+/** Null is a recorded "no step-up". Absent stays absent. Anything else is ignored. */
+function recordedStepUp(value: unknown): Date | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (value instanceof Timestamp) return value.toDate();
+  return undefined;
 }

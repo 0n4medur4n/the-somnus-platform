@@ -10,7 +10,6 @@
     "skipToContent": "Aller au contenu",
     "language": "Langue",
     "menu": "Menu principal",
-    "opensInNewTab": "s'ouvre dans un nouvel onglet",
     "theme": "Apparence",
     "themes": {
       "dark": "Sombre",
@@ -28,8 +27,7 @@
     "invitations": "Invitations",
     "mySpace": "Mon espace",
     "newAssessment": "Nouvelle évaluation",
-    "myProfile": "Mon profil",
-    "console": "Console d'administration"
+    "myProfile": "Mon profil"
   },
   "login": {
     "title": "Se connecter",
@@ -456,7 +454,6 @@
   "funnel": {
     "title": "Orientation sur le sommeil",
     "intro": "Nous allons vous poser quelques questions, une à la fois. Vous pouvez répondre « Je ne sais pas » ou « Je préfère ne pas répondre » à tout moment. Ce n'est pas un diagnostic.",
-    "spanishOnly": "Les questions et l'orientation sont en espagnol, la langue dans laquelle elles ont été validées cliniquement.",
     "loading": "Chargement…",
     "consent": {
       "anonymousHint": "Si vous vous connectez avant de commencer, l'orientation sera enregistrée dans votre compte."
@@ -542,6 +539,12 @@
       "caseCodeHint": "Conservez-le. Si vous avez besoin de nous interroger sur cette orientation, indiquez-nous ce numéro : il ne contient ni votre nom ni vos données."
     },
     "report": {
+      "person": {
+        "age": "Âge : {{age}} ans",
+        "sex": "Sexe : {{sex}}",
+        "mujer": "Femme",
+        "hombre": "Homme"
+      },
       "mostImportant": "L'essentiel",
       "whatYouTold": "Ce que vous nous avez dit",
       "whatYouToldNote": "C'est le résumé que vous avez confirmé à l'écran précédent. Si quelque chose n'est pas correct, refaites l'orientation.",
@@ -639,6 +642,23 @@
       "corrected": "Corrigé.",
       "removedHint": "Nous n'en tiendrons pas compte. Si nécessaire, nous vous le demanderons plus tard.",
       "saveCorrection": "Enregistrer la correction"
+    },
+    "safety": {
+      "label": "Question de sécurité",
+      "hint": "Cette question concerne votre sécurité. Si vous avez besoin d'aide maintenant, utilisez le bouton rouge d'urgence."
+    },
+    "emergency": {
+      "button": "Urgence",
+      "buttonLong": "Besoin d'aide maintenant ? Numéros d'urgence",
+      "title": "Numéros d'urgence",
+      "close": "Fermer",
+      "danger": "Si vous ou une autre personne êtes en danger immédiat, appelez maintenant.",
+      "place": "Pour votre localisation approximative : {{country}}",
+      "unknown": "Nous n'avons pas pu savoir d'où vous vous connectez. Le 112 fonctionne dans toute l'Union européenne ; ailleurs, appelez le numéro d'urgence local.",
+      "call": "Appeler le {{number}} : {{label}}",
+      "fallbackLabel": "Urgences",
+      "privacy": "La localisation est estimée à partir de votre connexion ; nous ne conservons pas votre adresse IP.",
+      "attribution": "IP Geolocation by DB-IP"
     }
   }
 }

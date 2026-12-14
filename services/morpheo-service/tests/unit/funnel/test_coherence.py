@@ -22,6 +22,7 @@ H4_AGAIN, I2_AGAIN = "H4@coherencia", "I2@coherencia"
 # and the AI read "no daily impact" from their words. Branch H never opens.
 CASE_3 = {
     "AGE": Answer(value=23),
+    "SEX": Answer(value="hombre"),
     "Q03": Answer(value={"value": 3, "unit": "meses"}, origin=ORIGIN_AI),
     "Q05": Answer(value=5),
     "Q08": Answer(value=["despertares"], origin=ORIGIN_AI),
@@ -133,7 +134,11 @@ def test_short_sleep_with_time_is_not_asked_of_someone_already_oriented() -> Non
 
 @pytest.mark.parametrize("vignette", load_vignettes(), ids=lambda v: v["id"])
 def test_no_written_case_needs_a_question_asked_again(vignette: dict[str, Any]) -> None:
-    assert not [s.key for s in run_vignette(vignette, A).asked if "@coherencia" in s.key]
+    # Only a case written to test a check asks again (C3-1 and C3-2: the live case 3,
+    # where C-01 asks H4), and it says so.
+    expected = {k for k in vignette["expected"].get("asked_include", []) if "@coherencia" in k}
+    asked = {s.key for s in run_vignette(vignette, A).asked if "@coherencia" in s.key}
+    assert asked == expected
 
 
 def test_six_hours_is_inside_the_proposed_limit_and_the_limit_is_the_artifacts() -> None:

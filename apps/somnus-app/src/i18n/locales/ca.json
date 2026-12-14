@@ -10,7 +10,6 @@
     "skipToContent": "Vés al contingut",
     "language": "Idioma",
     "menu": "Menú principal",
-    "opensInNewTab": "s'obre en una pestanya nova",
     "theme": "Aparença",
     "themes": {
       "dark": "Fosc",
@@ -28,8 +27,7 @@
     "invitations": "Invitacions",
     "mySpace": "El meu espai",
     "newAssessment": "Nova avaluació",
-    "myProfile": "El meu perfil",
-    "console": "Consola d'administració"
+    "myProfile": "El meu perfil"
   },
   "login": {
     "title": "Inicia la sessió",
@@ -456,7 +454,6 @@
   "funnel": {
     "title": "Orientació del son",
     "intro": "Li farem unes preguntes, una cada vegada. Pot respondre «No ho sé» o «Prefereixo no respondre» quan ho necessiti. No és un diagnòstic.",
-    "spanishOnly": "Les preguntes i l'orientació són en castellà, la llengua en què es van aprovar clínicament.",
     "loading": "S'està carregant…",
     "consent": {
       "anonymousHint": "Si inicia la sessió abans de començar, l'orientació es desarà al seu compte."
@@ -542,6 +539,12 @@
       "caseCodeHint": "Deseu-lo. Si mai ens heu de consultar res sobre aquesta orientació, indiqueu-nos aquest número: no conté el vostre nom ni les vostres dades."
     },
     "report": {
+      "person": {
+        "age": "Edat: {{age}} anys",
+        "sex": "Sexe: {{sex}}",
+        "mujer": "Dona",
+        "hombre": "Home"
+      },
       "mostImportant": "El més important",
       "whatYouTold": "El que ens ha explicat",
       "whatYouToldNote": "És el resum que va confirmar a l'última pantalla. Si alguna cosa no és correcta, torni a fer l'orientació.",
@@ -639,6 +642,23 @@
       "corrected": "Corregit.",
       "removedHint": "No ho tindrem en compte. Si cal, us ho preguntarem més endavant.",
       "saveCorrection": "Desa la correcció"
+    },
+    "safety": {
+      "label": "Pregunta de seguretat",
+      "hint": "Aquesta pregunta és sobre la seva seguretat. Si necessita ajuda ara, faci servir el botó vermell d'emergència."
+    },
+    "emergency": {
+      "button": "Emergència",
+      "buttonLong": "Necessita ajuda ara? Telèfons d'emergència",
+      "title": "Telèfons d'emergència",
+      "close": "Tancar",
+      "danger": "Si vostè o una altra persona corre perill immediat, truqui ara.",
+      "place": "Per a la seva ubicació aproximada: {{country}}",
+      "unknown": "No hem pogut saber des d'on es connecta. El 112 funciona a tota la Unió Europea; fora d'ella, truqui al número d'emergències del lloc on sigui.",
+      "call": "Trucar al {{number}}: {{label}}",
+      "fallbackLabel": "Emergències",
+      "privacy": "La ubicació s'estima a partir de la seva connexió; no desem la seva adreça IP.",
+      "attribution": "IP Geolocation by DB-IP"
     }
   }
 }

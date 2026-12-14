@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
+import { onConsoleSession } from "../../auth/session-channel.js";
 import { Button } from "../../components/Button.js";
 import { Field } from "../../components/Field.js";
 import { Icon, type IconName } from "../../components/ui/Icon.js";
@@ -54,6 +55,7 @@ import type {
   DriveShareEntry,
 } from "../drive-session.js";
 import { useNotes } from "../notes/use-notes.js";
+import { isSessionExpiredError } from "../session-error.js";
 import { csvToSheets, isSheetFile, isXlsx, xlsxToSheets } from "../sheets/convert.js";
 import { SheetEditor } from "../sheets/SheetEditor.js";
 import {
@@ -63,6 +65,7 @@ import {
   SHEET_MIME,
   type StoredSheet,
 } from "../sheets/sheet-format.js";
+import { holdUnsaved } from "../unsaved.js";
 import { AppearanceDialog, ItemGlyph, tint } from "./appearance-ui.js";
 import { ChangePassphrase, OwnFingerprint } from "./DriveAccess.js";
 import { DriveGuideContent } from "./DriveGuide.js";
@@ -123,7 +126,18 @@ type Dialog =
 
 type Side = { kind: "none" } | { kind: "people" } | { kind: "details"; item: DriveItem };
 
-type Upload = { id: string; name: string; done: number; total: number; error?: string };
+type Upload = {
+  id: string;
+  name: string;
+  done: number;
+  total: number;
+  error?: string;
+  /** Set when a block upload or its commit came back 401. The bytes stay in memory. */
+  expired?: boolean;
+  bytes?: Uint8Array;
+  mime?: string;
+  parentId?: string;
+};
 
 /**
  * The open Drive, laid out like a drive: folders on the left, the current
@@ -246,6 +260,16 @@ export function DriveWorkspace({
     };
   }, [shareParam]);
 
+  /** Puts a freshly opened share on screen, including details already open. Does not navigate. */
+  function showOpenedShare(opened: DriveFolderView) {
+    setView(opened);
+    setSide((s) => {
+      if (s.kind !== "details") return s;
+      const fresh = opened.items.find((i) => i.node.id === s.item.node.id);
+      return fresh ? { kind: "details", item: fresh } : { kind: "none" };
+    });
+  }
+
   async function reload() {
     if (!view) return;
     const opened = await run(() => session.openShare(view.shareId));
@@ -255,16 +279,7 @@ export function DriveWorkspace({
       void refreshShares();
       return;
     }
-    setView(opened);
-    // Details shown for an item that changed must show the new version.
-    setSide((s) =>
-      s.kind === "details"
-        ? (() => {
-            const fresh = opened.items.find((i) => i.node.id === s.item.node.id);
-            return fresh ? { kind: "details", item: fresh } : { kind: "none" };
-          })()
-        : s,
-    );
+    showOpenedShare(opened);
   }
 
   function goHome() {
@@ -327,32 +342,99 @@ export function DriveWorkspace({
   visible.sort(byFolderThenName);
   const trashedCount = view?.items.filter((i) => i.node.trashedAt).length ?? 0;
 
+  async function sendUpload(item: {
+    id: string;
+    name: string;
+    bytes: Uint8Array;
+    mime: string;
+    parentId: string;
+  }): Promise<boolean> {
+    if (!view) return false;
+    setUploads((u) =>
+      u.map((x): Upload => {
+        if (x.id !== item.id) return x;
+        const { error: _error, ...rest } = x;
+        return { ...rest, expired: false, done: 0, total: 1 };
+      }),
+    );
+    try {
+      await session.writeFile(view, {
+        parentId: item.parentId,
+        name: item.name,
+        mime: item.mime,
+        bytes: item.bytes,
+        onProgress: (done, total) =>
+          setUploads((u) => u.map((x) => (x.id === item.id ? { ...x, done, total } : x))),
+      });
+      setTimeout(() => setUploads((u) => u.filter((x) => x.id !== item.id)), 2500);
+    } catch (error) {
+      if (isSessionExpiredError(error)) {
+        setUploads((u) =>
+          u.map((x): Upload => {
+            if (x.id !== item.id) return x;
+            const { error: _error, ...rest } = x;
+            return {
+              ...rest,
+              expired: true,
+              bytes: item.bytes,
+              mime: item.mime,
+              parentId: item.parentId,
+            };
+          }),
+        );
+        return true;
+      }
+      setUploads((u) =>
+        u.map((x) => (x.id === item.id ? { ...x, error: t("drive.uploadFailed") } : x)),
+      );
+    }
+    return false;
+  }
+
   async function upload(files: FileList | File[]) {
     if (!view || !current) return;
+    let sessionGone = false;
     for (const file of Array.from(files)) {
       const id = crypto.randomUUID();
-      setUploads((u) => [...u, { id, name: file.name, done: 0, total: 1 }]);
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const ok = await run(() =>
-        session.writeFile(view, {
-          parentId: current,
-          name: file.name,
-          mime: file.type || "application/octet-stream",
-          bytes,
-          onProgress: (done, total) =>
-            setUploads((u) => u.map((x) => (x.id === id ? { ...x, done, total } : x))),
-        }),
-      );
-      if (ok === null) {
-        setUploads((u) =>
-          u.map((x) => (x.id === id ? { ...x, error: t("drive.uploadFailed") } : x)),
-        );
-        break;
+      const mime = file.type || "application/octet-stream";
+      setUploads((u) => [
+        ...u,
+        { id, name: file.name, done: 0, total: 1, bytes, mime, parentId: current },
+      ]);
+      if (await sendUpload({ id, name: file.name, bytes, mime, parentId: current })) {
+        sessionGone = true;
       }
-      setTimeout(() => setUploads((u) => u.filter((x) => x.id !== id)), 2500);
     }
-    await reload();
+    // A 401 already kept the bytes on the upload. Reloading the folder treats
+    // that same 401 as "this folder is gone" and would leave the page.
+    if (!sessionGone) await reload().catch(() => undefined);
   }
+
+  const uploadsRef = useRef(uploads);
+  uploadsRef.current = uploads;
+  const sendUploadRef = useRef(sendUpload);
+  sendUploadRef.current = sendUpload;
+  useEffect(() => {
+    if (!uploads.some((item) => item.expired)) return;
+    return holdUnsaved();
+  }, [uploads]);
+  useEffect(
+    () =>
+      onConsoleSession(() => {
+        for (const item of uploadsRef.current) {
+          if (!item.expired || !item.bytes || !item.mime || !item.parentId) continue;
+          void sendUploadRef.current({
+            id: item.id,
+            name: item.name,
+            bytes: item.bytes,
+            mime: item.mime,
+            parentId: item.parentId,
+          });
+        }
+      }),
+    [],
+  );
 
   async function open(item: DriveItem) {
     if (!view) return;
@@ -539,10 +621,13 @@ export function DriveWorkspace({
     bytes: Uint8Array,
   ): Promise<SaveOutcome> {
     if (!view || !doc) return "error";
-    const fresh = await session.openShare(view.shareId).catch(() => null);
-    const item = fresh?.items.find((i) => i.node.id === doc.id);
-    if (!fresh || !item) return "error";
     try {
+      // The share read is the first request of a save. A 401 here is the same
+      // expired session as one from the upload or the commit; it must not become
+      // a generic failure, and it must not close the editor.
+      const fresh = await session.openShare(view.shareId);
+      const item = fresh.items.find((i) => i.node.id === doc.id);
+      if (!item) return "error";
       await session.writeFile(fresh, {
         parentId: item.node.parentId ?? fresh.rootId,
         existing: item,
@@ -551,9 +636,16 @@ export function DriveWorkspace({
         bytes,
       });
     } catch (error) {
+      if (isSessionExpiredError(error)) return "expired";
       return error instanceof ApiRequestError && error.status === 409 ? "conflict" : "error";
     }
-    await reload();
+    // The bytes are already committed. A failed re-read must stay "saved":
+    // reporting it would invite another revision, and reload() would leave the editor.
+    try {
+      showOpenedShare(await session.openShare(view.shareId));
+    } catch {
+      // Keep the view from before this save. The details panel updates on the next reload.
+    }
     return "saved";
   }
 
@@ -1273,7 +1365,27 @@ export function DriveWorkspace({
                   />
                   <span className="min-w-0 flex-1 truncate text-somnus-text">{u.name}</span>
                 </div>
-                {u.error ? (
+                {u.expired ? (
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs text-somnus-danger">{t("drive.sessionExpired")}</span>
+                    <button
+                      type="button"
+                      className="self-start text-xs font-medium text-somnus-text underline"
+                      onClick={() => {
+                        if (!u.bytes || !u.mime || !u.parentId) return;
+                        void sendUpload({
+                          id: u.id,
+                          name: u.name,
+                          bytes: u.bytes,
+                          mime: u.mime,
+                          parentId: u.parentId,
+                        });
+                      }}
+                    >
+                      {t("drive.sessionExpiredRetry")}
+                    </button>
+                  </div>
+                ) : u.error ? (
                   <span className="text-xs text-somnus-danger">{u.error}</span>
                 ) : (
                   <div className="h-1.5 rounded-full bg-white/[0.06]">

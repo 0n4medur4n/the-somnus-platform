@@ -87,6 +87,26 @@ variable "memory" {
   default = "512Mi"
 }
 
+variable "cpu_idle" {
+  description = <<-EOT
+    True: CPU and memory are billed only while a request is in flight or the
+    instance is starting (request-based billing). False: every second an
+    instance stays alive is billed, idle time included, which defeats the
+    min-instances = 0 cost policy (build plan §2) -- e.g. the edge-api warm
+    ping keeps one instance billed ~17.5 h/day and hourly cleanup jobs keep
+    morpheo billed ~6.5 h/day. Must always be true unless a new decision
+    explicitly authorizes instance-based billing.
+  EOT
+  type        = bool
+  nullable    = false
+  default     = true
+
+  validation {
+    condition     = var.cpu_idle == true
+    error_message = "Build plan §2: cpu_idle must be true (request-based CPU billing) for every Cloud Run service so idle instances are not billed."
+  }
+}
+
 variable "port" {
   description = "Container port. Build plan behavioral rule: services read PORT from the environment, default 8080."
   type        = number

@@ -28,7 +28,8 @@ from morpheo.funnel.ai_steps import CONFIRM_KIND, confirm_step
 from morpheo.funnel.artifact import FunnelArtifact, StepDef, funnel_artifact
 from morpheo.funnel.catalogue import Catalogue, funnel_catalogue
 from morpheo.funnel.display import answer_label
-from morpheo.funnel.informe import Informe, InformeArtifact, build
+from morpheo.funnel.emergency import LEGACY, Place, directory, placed
+from morpheo.funnel.informe import Informe, InformeArtifact, build, z2_plan
 from morpheo.funnel.instruments import InstrumentOutcome, intro_step, item_steps
 from morpheo.funnel.interview import (
     NO,
@@ -40,6 +41,7 @@ from morpheo.funnel.interview import (
     next_step,
     special_step,
 )
+from morpheo.funnel.locales import DEFAULT_LOCALE, bundle
 from morpheo.funnel.render import question_text
 from morpheo.funnel.rules import FunnelResult, evaluate
 from morpheo.infrastructure.models import FunnelAnswer, FunnelCase, FunnelSession
@@ -52,6 +54,8 @@ from morpheo.schemas.funnel import (
     FunnelAiRiskDTO,
     FunnelAnswerRequestDTO,
     FunnelDurationDTO,
+    FunnelEmergencyContactDTO,
+    FunnelEmergencyDTO,
     FunnelExtractionDTO,
     FunnelExtractionItemDTO,
     FunnelHistoryItemDTO,
@@ -66,6 +70,7 @@ from morpheo.schemas.funnel import (
     FunnelReportFlagDTO,
     FunnelReportGroundingDTO,
     FunnelReportHelpDTO,
+    FunnelReportPersonDTO,
     FunnelReportProfessionalDTO,
     FunnelReportResourceDTO,
     FunnelReportSafetyDTO,
@@ -83,6 +88,7 @@ DURATION_UNITS = ["dias", "semanas", "meses", "años"]
 SLEEP_UNITS = ["horas"]
 _TIME = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 _NUMBER_LIMITS = {"AGE": (0, 120), "Q05": (0, 7)}
+_SEXES = ("mujer", "hombre")
 
 
 class AnswerRejected(ValueError):
@@ -106,19 +112,59 @@ class FunnelService:
         catalogue: Catalogue | None = None,
         ai: AiExtractor | None = None,
         informe: InformeArtifact | None = None,
+        locales: frozenset[str] = frozenset({DEFAULT_LOCALE}),
     ) -> None:
         self._repo = FunnelRepository(session)
         self._cases = CaseRepository(session)
         self._registry = registry
         self._ai = ai
-        self._informe = informe
-        self._a = artifact or funnel_artifact()
-        self._c = catalogue or funnel_catalogue()
+        self._locales = locales | {DEFAULT_LOCALE}
+        # The Spanish artifacts; `_use` swaps in another language's per interview.
+        self._es = (artifact or funnel_artifact(), catalogue or funnel_catalogue(), informe)
+        self._a, self._c, self._informe = self._es
+        self._place: Place = LEGACY
+
+    def _use(self, locale: str, place: Place = LEGACY) -> None:
+        """Hold what follows in the interview's language (Spanish if not enabled),
+        speaking of the emergency numbers of the place it is held from."""
+        if locale == DEFAULT_LOCALE or locale not in self._locales:
+            self._a, self._c, self._informe = self._es
+        else:
+            localized = bundle(locale)
+            # The report goes with the language only where it is on (REPORT_V3_ENABLED).
+            informe = localized.informe if self._es[2] is not None else None
+            self._a, self._c, self._informe = localized.artifact, localized.catalogue, informe
+        self._place = place
+        if not place.legacy:
+            self._a = placed(self._a, place)
+
+    def _hold(self, session: FunnelSession) -> None:
+        self._use(self._locale_of(session), self._place_of(session))
+
+    @staticmethod
+    def _place_of(session: FunnelSession) -> Place:
+        return LEGACY if session.country is None else Place(session.country, session.region)
+
+    def _locale_of(self, session: FunnelSession) -> str:
+        return session.locale if session.locale in self._locales else DEFAULT_LOCALE
 
     # --- the four moves ---
 
-    def create(self, owner_id: str | None) -> FunnelStateDTO:
-        session_id = self._repo.create(owner_id, self._a.content_version, self._a.rules_version)
+    def create(
+        self, owner_id: str | None, locale: str | None = None, place: Place = LEGACY
+    ) -> FunnelStateDTO:
+        """Start an interview in `locale` (the app's language), if it is enabled, from
+        `place` (the codes the edge read from the IP; ADR 0033)."""
+        held_in = locale if locale in self._locales else DEFAULT_LOCALE
+        self._use(held_in, place)
+        session_id = self._repo.create(
+            owner_id,
+            self._a.content_version,
+            self._a.rules_version,
+            held_in,
+            place.country,
+            place.region,
+        )
         self._cases.create(session_id, self._a.content_version, self._a.rules_version)
         state = self.state(session_id, owner_id)
         assert state is not None
@@ -135,6 +181,7 @@ class FunnelService:
         for row in self._repo.owned_by(actor_id):
             if row.status not in ("finished", "stopped", "paused"):
                 continue  # still being answered: nothing to read back yet
+            self._hold(row)
             answers = self._answers(row.id)
             result = evaluate(self._a, answers, self._registry)
             report = self._report(result, answers)
@@ -180,6 +227,8 @@ class FunnelService:
         value_json = None if value is None else json.dumps(value, ensure_ascii=False)
         self._repo.add_answer(session_id, step.key, value_json, absence, text)
         answers = self._answers(session_id)
+        # The AI is on in every language (owner decision 2026-11-25): the prompt
+        # carries the interview's own questions; names are pseudonymised first.
         if self._ai is not None and text is not None and step.kind == "ask":
             # v0.2 p. 14: extract from the person's words, and screen them for
             # risk. A failed call still leaves a record: the interview then
@@ -236,6 +285,7 @@ class FunnelService:
         # does not exist.
         if session is None or (session.owner_id is not None and session.owner_id != actor_id):
             return None
+        self._hold(session)
         return session
 
     def _answers(self, session_id: str) -> dict[str, Answer]:
@@ -338,6 +388,7 @@ class FunnelService:
         """
         opened = unrebuilt = 0
         for session in self._repo.without_case():
+            self._hold(session)
             case = self._open_case_for_older(session)
             opened += 1
             if session.status == "open":
@@ -461,7 +512,7 @@ class FunnelService:
     def _definition_for(self, key: str) -> tuple[StepDef | None, str]:
         """The step definition behind an answer key, and the kind it was asked as."""
         if extraction.is_decision_key(key):
-            return confirm_step("core"), CONFIRM_KIND
+            return confirm_step("core", self._a.lang), CONFIRM_KIND
         if extraction.is_ai_key(key):
             return None, "ask"
         base = key.split("@")[0]
@@ -571,8 +622,19 @@ class FunnelService:
             phase=self._phase(step, answers),
             answered_count=sum(1 for k in answers if not extraction.is_ai_key(k)),
             extraction=self._extraction(step, answers) if step.kind == CONFIRM_KIND else None,
+            plan=self._plan(d, provisional),
             panel=panel,
         )
+
+    def _plan(self, d: StepDef, provisional: FunnelResult) -> list[str]:
+        """Z2's possible problem and next step (v0.2 p. 10), before its question.
+
+        Z2 is not read by any rule, so the result at Z2 is the one the person sees
+        next. Without the report artifact (REPORT_V3_ENABLED off) Z2 asks alone.
+        """
+        if d.id != "Z2" or self._informe is None:
+            return []
+        return list(z2_plan(self._informe, provisional))
 
     def _result(self, result: FunnelResult, answers: dict[str, Answer]) -> FunnelResultDTO:
         return FunnelResultDTO(
@@ -611,8 +673,23 @@ class FunnelService:
         """The one-page report, when REPORT_V3_ENABLED (and the texts are signed)."""
         if self._informe is None:
             return None
-        built = build(self._a, self._c, self._informe, Interview(self._a, answers), result)
-        return None if built is None else self._report_dto(built)
+        iv = Interview(self._a, answers)
+        built = build(self._a, self._c, self._informe, iv, result)
+        if built is None:
+            return None
+        report = self._report_dto(built)
+        if built.layout != "standard":
+            return report  # an urgent report is only the urgent message
+        return report.model_copy(update={"person": self._person(iv)})
+
+    @staticmethod
+    def _person(iv: Interview) -> FunnelReportPersonDTO:
+        """Age and sex as the person answered them at the start; None where they did not."""
+        age, sex = iv.value("AGE"), iv.value("SEX")
+        return FunnelReportPersonDTO(
+            age=age if isinstance(age, int) and not isinstance(age, bool) else None,
+            sex=sex if sex in _SEXES else None,
+        )
 
     @staticmethod
     def _report_dto(report: Informe) -> FunnelReportDTO:
@@ -672,11 +749,8 @@ class FunnelService:
 
     def _item_question(self, item_id: str) -> str:
         if item_id.startswith("Q14."):
-            # v0.2's whole Q14 (the screens break it down, p. 4).
-            q14: str = next(
-                q["text"] for q in self._a.raw["source"]["questions"] if q["id"] == "Q14"
-            )
-            return q14
+            # v0.2's whole Q14 (the screens break it down, p. 4), in its language.
+            return self._a.lang.q14_question
         return self._a.step(item_id).text
 
     def _item_label(self, item_id: str, value: Any) -> str:
@@ -694,9 +768,9 @@ class FunnelService:
                     name,
                 )
                 return phrase[:1].upper() + phrase[1:]
-            label = dict(extraction.Q14_TEXT_PARTS).get(name, name)
+            label = self._a.lang.q14_parts.get(name, name)
             return f"{label[:1].upper()}{label[1:]}: «{value}»"
-        return answer_label(Answer(value=value), self._a.step(item_id), "ask")
+        return answer_label(Answer(value=value), self._a.step(item_id), "ask", self._a.lang)
 
     def _extraction(self, step: Step, answers: dict[str, Answer]) -> FunnelExtractionDTO:
         record = extraction.record_of(answers.get(self._record_key(step.key)))
@@ -778,7 +852,9 @@ class FunnelService:
             question, _ = question_text(definition, iv, self._c)
             items.append(
                 FunnelHistoryItemDTO(
-                    key=key, question=question, answer=answer_label(answer, definition, kind)
+                    key=key,
+                    question=question,
+                    answer=answer_label(answer, definition, kind, self._a.lang),
                 )
             )
         return items
@@ -801,4 +877,23 @@ class FunnelService:
             history=self._history(answers, iv),
             owned=session.owner_id is not None,
             case_code=None if case is None else case.code,
+            locale=self._a.locale,
+            emergency=self._emergency(),
+        )
+
+    def _emergency(self) -> FunnelEmergencyDTO:
+        """The numbers of the red button: the place's, in the interview's language.
+
+        An interview started before places existed is Spain's, as it always was."""
+        found = directory()
+        place = self._place
+        known = found.known(place)
+        return FunnelEmergencyDTO(
+            known=known,
+            country="ES" if place.legacy else (place.country if known else None),
+            region=None if place.legacy or not known else place.region,
+            contacts=[
+                FunnelEmergencyContactDTO(number=c.number, kind=c.kind, label=c.label)
+                for c in found.contacts(place, self._a.locale)
+            ],
         )

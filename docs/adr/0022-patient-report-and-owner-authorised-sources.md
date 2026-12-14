@@ -38,3 +38,31 @@ source documents it has, and asked that the rights check not block uploading the
   clinical artifact, never from these documents.
 - Reverting is a flag (`REPORT_V3_ENABLED=false`) for the report, and `retire` for
   any document.
+
+## Amendment, 2026-12-01: Z2 explains the plan before asking about it
+
+Owner decision, 01/12/2026. Content 2.5 (rules 2.3 unchanged); report artifact 3.1.
+
+- **The problem.** v0.2 p. 10 writes Z2 as «Explicar posible problema y siguiente
+  paso. ¿Qué le facilitaría seguir este plan?». D-43 (20/10/2026) kept only the
+  question and left the explanation to the result, which the person sees after
+  Z2. They were asked about a plan nobody had told them.
+- **The decision.** The Z2 screen shows, above the question, one or two sentences
+  of the main orientation's approved template: the possible problem and the next
+  step (for a possible insomnia, «Esto encaja con un posible insomnio
+  persistente. Le proponemos una terapia específica para el insomnio, llamada
+  TCC-I.»). The full report comes after Z2, as before.
+- **How.** A table `z2` in `clinical/morpheo_informe_v3.json`, and in each
+  language's overlay, names the sentence indices per template, as `accion` does
+  for the headline. The loader refuses a template that does not exist; a test
+  checks every index in es, ca, en and fr. Insufficient information says what is
+  missing and when to consult; an emergency never reaches Z2. No rule reads Z2,
+  so the result at Z2 is the one shown next. Decision 1 still holds: no model
+  writes these sentences.
+- **Contract.** The step carries `plan` (empty on every other step). The edge's
+  schema reads a morpheo without it as an empty plan, and the app treats a
+  missing field the same way, so the deploy order is the edge-api, then morpheo;
+  the app may go first.
+- **Terraform** now sets `REPORT_V3_ENABLED = "true"` on morpheo explicitly: off,
+  Z2 would again ask with no explanation.
+- The clinical lead is asked to review which sentence each orientation shows.

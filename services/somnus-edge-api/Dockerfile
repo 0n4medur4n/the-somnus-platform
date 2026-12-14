@@ -21,7 +21,15 @@ RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
 RUN pnpm --filter "@somnus/edge-api^..." --if-present run build
 RUN pnpm exec nest build
 
-# ---- 2. runtime ----
+# ---- 2. geoip: the IP-to-place database for the emergency numbers (ADR 0033).
+#        Its own stage, so it downloads alongside the build. DB-IP City Lite,
+#        CC BY 4.0 ("IP Geolocation by DB-IP"). ----
+FROM node:24-alpine AS geoip
+WORKDIR /geoip
+COPY services/somnus-edge-api/scripts/fetch-geoip.mjs ./
+RUN node fetch-geoip.mjs /geoip/dbip-city-lite.mmdb && rm fetch-geoip.mjs
+
+# ---- 3. runtime ----
 FROM node:24-alpine AS runtime
 ENV NODE_ENV=production \
     PORT=8080 \
@@ -40,6 +48,8 @@ COPY --from=build --chown=somnus:somnus /app/node_modules /app/node_modules
 # segments to /app/packages/<name>. We must copy the packages tree
 # at exactly that absolute path for the symlinks to resolve.
 COPY --from=build --chown=somnus:somnus /app/packages /app/packages
+# Read-only, read by PlaceResolver (default GEOIP_DB_PATH).
+COPY --from=geoip /geoip/dbip-city-lite.mmdb /app/geoip/dbip-city-lite.mmdb
 USER somnus
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \

@@ -27,15 +27,15 @@ from typing import Any
 
 from morpheo.clinical.loader import load_workflows
 from morpheo.funnel.artifact import FunnelArtifact
-from morpheo.funnel.catalogue import Catalogue
+from morpheo.funnel.catalogue import Catalogue, Selector
 from morpheo.funnel.display import answer_label
 from morpheo.funnel.extraction import is_ai_key
 from morpheo.funnel.interview import SAFETY, Interview
-from morpheo.funnel.render import question_text
 from morpheo.funnel.rules import FunnelResult
 
 INFORME_FILE = Path(__file__).resolve().parents[3] / "clinical" / "morpheo_informe_v3.json"
-_SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÑ¿¡])")
+# A sentence starts with a capital (Spanish, Catalan or French) or ¿ ¡.
+_SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-ZÀ-ÖØ-Þ¿¡])")
 _SLOT = re.compile(r"\{([A-Za-z_0-9]+)\}")
 _SKIP_BASES = {"PROT", "S2_aviso", "S2_seguro", "Z1"}
 ALL = "todas"
@@ -144,7 +144,7 @@ def parse(
 ) -> InformeArtifact:
     """Checks every sentence the report carries against the approved sources."""
     known = set(artifact.templates) | set(catalogue.drafts)
-    for table in ("accion", "fuentes", "pasajes"):
+    for table in ("accion", "z2", "fuentes", "pasajes"):
         for key in raw[table]:
             if key.startswith("_") or key == "ADAPTAR_TERAPIA":
                 continue
@@ -152,7 +152,7 @@ def parse(
                 raise InformeError(f"{table}: {key!r} is not a template of the artifact")
     v02 = [s for s in _strings(artifact.raw["source"]) if s]
     steps = raw["pasos"]["diario_y_revision"]
-    if not any(steps["texto"] in s for s in v02):
+    if not any(steps["texto"].casefold() in s.casefold() for s in v02):
         raise InformeError(f"pasos: {steps['texto']!r} is not literal v0.2")
     approved_phrases = [p.text for lst in catalogue.lists.values() for p in lst.phrases]
     for phrase in raw["ayuda"]["frases"]:
@@ -216,8 +216,10 @@ def informe_artifact() -> InformeArtifact:
 # --- building a report ---
 
 
-def _action(informe: InformeArtifact, template: str, text: str) -> tuple[str, ...]:
-    wanted = informe.raw["accion"].get(template)
+def _action(
+    informe: InformeArtifact, template: str, text: str, table: str = "accion"
+) -> tuple[str, ...]:
+    wanted = informe.raw[table].get(template)
     parts = sentences(text)
     if wanted is None:
         return ()
@@ -230,14 +232,19 @@ def _action(informe: InformeArtifact, template: str, text: str) -> tuple[str, ..
 
 
 def _summary(artifact: FunnelArtifact, catalogue: Catalogue, iv: Interview) -> str | None:
-    """What the person confirmed in Z1, from the approved phrases (no new text)."""
+    """What the person confirmed in Z1, from the approved phrases (no new text).
+
+    The summary Z1 showed, without the question around it, in any language.
+    """
     if "Z1" not in iv.answers:
         return None
-    text, _ = question_text(artifact.step("Z1"), iv, catalogue)
-    found = re.match(r"Esto es lo que he entendido:\s*(.+?)\s*¿Es correcto\?\s*$", text, re.S)
-    if found is None:
+    slots = catalogue.placeholders.get("Z1", {})
+    if not slots:
         return None
-    body = found.group(1).strip()
+    body = Selector(catalogue, iv).placeholder("Z1", next(iter(slots)))
+    if not body:
+        return None
+    body = body.strip()
     return body if body.endswith(".") else f"{body}."
 
 
@@ -263,7 +270,7 @@ def _answers(artifact: FunnelArtifact, iv: Interview) -> tuple[AnswerRow, ...]:
             AnswerRow(
                 id=base,
                 question=definition.text,
-                answer=answer_label(answer, definition, "ask"),
+                answer=answer_label(answer, definition, "ask", artifact.lang),
                 origin=_origin(answer),
             )
         )
@@ -285,7 +292,8 @@ def _safety(artifact: FunnelArtifact, iv: Interview) -> tuple[SafetyRow, ...]:
         )
         definition = artifact.step(base, "end")
         kind = "confirm" if when == WHEN_CONFIRMED else "ask"
-        rows.append(SafetyRow(definition.text, answer_label(answer, definition, kind), when))
+        label = answer_label(answer, definition, kind, artifact.lang)
+        rows.append(SafetyRow(definition.text, label, when))
     return tuple(rows)
 
 
@@ -305,6 +313,25 @@ def _grounding(raw: Mapping[str, Any], templates: list[str]) -> Grounding | None
             terms.extend(entry["busqueda"])
     sources, queries = tuple(dict.fromkeys(ids)), tuple(dict.fromkeys(terms))
     return Grounding(sources, queries) if sources and queries else None
+
+
+def z2_plan(informe: InformeArtifact, result: FunnelResult) -> tuple[str, ...]:
+    """What Z2 explains before «¿Qué le facilitaría seguir este plan?» (v0.2 p. 10).
+
+    The possible problem and the next step: the sentences that the «z2» table
+    picks from the approved text of the first orientation it lists. Nothing new:
+    the result shows the same sentences, in the same words, a screen later.
+    Empty in an emergency or when no orientation has a plan to explain.
+    """
+    if not result.texts or result.accion_principal in informe.raw["urgente"]["categorias"]:
+        return ()
+    text_of = dict(result.texts)
+    table = informe.raw["z2"]
+    ordered = [o.template for o in result.orientations if o.template in text_of]
+    principal = next((t for t in ordered if t in table), None)
+    if principal is None:
+        return ()
+    return _action(informe, principal, text_of[principal], "z2")
 
 
 def build(
@@ -353,7 +380,12 @@ def build(
         summary=_summary(artifact, catalogue, iv),
         steps=steps,
         help_sentences=help_sentences,
-        resources=tuple(Resource(code, str(resources[code])) for code in raw["ayuda"]["recursos"]),
+        # The place's numbers; a resource the place lacks (no crisis line) is not listed.
+        resources=tuple(
+            Resource(code, str(resources[code]))
+            for code in raw["ayuda"]["recursos"]
+            if resources.get(code)
+        ),
         limits=tuple(raw["limites"]["frases"]),
         sources=tuple(items[n] for n in sorted(numbers)),
         professional=Professional(

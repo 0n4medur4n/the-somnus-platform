@@ -51,9 +51,10 @@ fleets:
 | `LOG_FORMAT`    | `json`                                                          |
 | `DATABASE_URL`  | `mysql+pymysql://root:rootpw@127.0.0.1:3306/somnus_morpheo`     |
 | `FUNNEL_V2_ENABLED` | `false` -- Morpheo v2.0, the embudo v0.2 engine (ADR 0020)   |
+| `FUNNEL_LOCALES` | `es` -- languages an interview may be held in (`es,ca,en,fr` in production; ADR 0020, amendment of 21/11/2026). Overlays in `clinical/i18n/`, all checked at startup |
 | `INSTRUMENTS_ENABLED` | `true` -- ISI, Epworth, STOP-Bang (D-34), see below        |
 | `INSTRUMENTS_SOURCE_DIR` | unset -- `clinical/instruments/`; overridable for tests  |
-| `AI_EXTRACTION_ENABLED` | `true` -- the AI of v0.2 p. 14, see below; needs a key. **Production runs `false` and has no key (owner decision 2026-11-03)** |
+| `AI_EXTRACTION_ENABLED` | `true` -- the AI of v0.2 p. 14, see below; needs a key. **Always on in production, in every language, with `OPENAI_API_KEY` mounted (ADR 0031, owner decision 2026-11-25)** |
 | `OPENAI_API_KEY` | empty -- no key, no model calls (every question is asked)     |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` (US); EU: `https://eu.api.openai.com/v1` |
 | `AI_EXTRACTION_MODEL` | `gpt-6-luna`                                             |
@@ -101,6 +102,22 @@ happens with the answer:
   The AI adds questions, never alerts: only the person's answer raises one.
 - **Final text.** Still templates and the catalogue only;
   `funnel/verify.py` refuses any paragraph with words from anywhere else.
+
+### Z2: the plan before its question
+
+v0.2 p. 10 says «Explicar posible problema y siguiente paso. ¿Qué le facilitaría
+seguir este plan?». The Z2 step carries `plan`: one or two sentences, the possible
+problem and the next step, taken from the approved text of the main orientation
+by the `z2` table of `clinical/morpheo_informe_v3.json` (and of each language's
+overlay). No new words: the result shows the same sentences a screen later. No
+rule reads Z2, so the result at Z2 is the one the person then sees. `plan` is
+empty on every other step, in an emergency (which never reaches Z2), and when
+`REPORT_V3_ENABLED` is off. Owner decision, 01/12/2026; it corrects D-43.
+
+Deploy order: the edge-api first (its contract reads a morpheo without `plan`
+as an empty plan), then morpheo. A morpheo sending `plan` to an older edge is
+refused by the edge's strict schema. The app reads a missing `plan` as empty,
+so it can go live first (it does, on merge). ADR 0022, amendment of 01/12/2026.
 - **Privacy and audit.** Names, places, centres, dates, phones, emails and
   DNI/NIE are pseudonymised locally (rules + spaCy `es_core_news_md`) and
   restored afterwards; `store=False`; one `ai.call` log event per call with
@@ -116,6 +133,19 @@ uv run python -m morpheo.ai.record              # real outputs: needs OPENAI_API
 uv run python -m morpheo.ai.quality             # precision/recall per field against the gold labels
 uv run python -m morpheo.ai.narrative           # the 12 vignettes in narrative mode vs the full run
 ```
+
+### Emergency numbers by place (ADR 0033)
+
+The interview's state carries `emergency`: the phone numbers for the red button,
+from `clinical/emergency_contacts.json` (official sources only; the loader
+refuses a number without an https source or a label in each language). The
+place is the `X-Somnus-Place` header the edge sends when an interview starts
+(codes only, never an IP), stored in `funnel_sessions.country` / `.region`.
+The approved texts' `{EMERGENCIA}` and `{S4_extra}` take that place's numbers;
+where there is no crisis line, S4 uses SEG-S4-112 and names only the emergency
+number. Unknown place (`--`): 112. No header, or an interview from before the
+migration `b4d2f6a8c1e3`: Spain's numbers, as before. Deploy order: edge first
+(it sends a header an older Morpheo ignores), migration, then Morpheo.
 
 ## Local development
 

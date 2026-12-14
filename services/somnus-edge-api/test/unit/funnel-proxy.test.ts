@@ -1,6 +1,9 @@
 import { type FunnelState, UUIDv7 } from "@somnus/api-contracts";
 import { describe, expect, it } from "vitest";
-import { ACTOR_ID_HEADER } from "../../src/infrastructure/internal-clients/headers.js";
+import {
+  ACTOR_ID_HEADER,
+  PLACE_HEADER,
+} from "../../src/infrastructure/internal-clients/headers.js";
 import { FunnelProxyService, withoutPanel } from "../../src/modules/funnel/funnel.service.js";
 import type { ActorResolver } from "../../src/modules/sessions/actor-resolver.service.js";
 import type { SessionRecord } from "../../src/modules/sessions/session.service.js";
@@ -49,6 +52,7 @@ function state(): FunnelState {
       phase: "start",
       answeredCount: 0,
       extraction: null,
+      plan: [],
       panel: {
         reason: null,
         source: "AGE",
@@ -97,6 +101,41 @@ describe("FunnelProxyService", () => {
     expect(morpheo.requests[0]?.headers[ACTOR_ID_HEADER]).toBeUndefined();
     expect(result.step?.panel).toBeNull();
     expect(identity.requests).toHaveLength(0);
+  });
+
+  it("sends Morpheo the place as codes, and nothing when there is none", async () => {
+    const placed = setup([]);
+    await placed.service.create(undefined, { consentGiven: true }, false, "c1", "ES-CT");
+    expect(placed.morpheo.requests[0]?.headers[PLACE_HEADER]).toBe("ES-CT");
+
+    const unplaced = setup([]);
+    await unplaced.service.create(SESSION, { consentGiven: true }, false, "c1");
+    expect(unplaced.morpheo.requests[0]?.headers[PLACE_HEADER]).toBeUndefined();
+    expect(unplaced.morpheo.requests[0]?.headers[ACTOR_ID_HEADER]).toBe(ACTOR);
+  });
+
+  it("passes the place's numbers through, a short code with an asterisk included", async () => {
+    const emergency = {
+      known: true,
+      country: "CL",
+      region: null,
+      contacts: [
+        { number: "131", kind: "emergency" as const, label: "SAMU (ambulancias)" },
+        { number: "*4141", kind: "crisis" as const, label: "Línea de prevención del suicidio" },
+      ],
+    };
+    const morpheo = makeFakeIdentityClient(() => ({
+      status: 200,
+      body: { ...state(), emergency },
+    }));
+    const identity = makeFakeIdentityClient(() => ({ status: 200, body: me([]) }));
+    const read = await serviceOf(morpheo.client, identity.client, resolver, unusedReport).get(
+      undefined,
+      "f-1",
+      false,
+      "c1",
+    );
+    expect(read.emergency?.contacts.map((contact) => contact.number)).toEqual(["131", "*4141"]);
   });
 
   it("makes a signed-in person's interview theirs by forwarding the actor", async () => {
@@ -151,6 +190,38 @@ describe("FunnelProxyService", () => {
     await expect(service.get(undefined, "f-1", false, "c1")).rejects.toMatchObject({
       code: "INTERNAL",
     });
+  });
+
+  it("passes Z2's plan through, and reads a morpheo that predates it as no plan", async () => {
+    const plan = ["Esto encaja con un posible insomnio persistente."];
+    const current = state();
+    const z2: FunnelState = {
+      ...current,
+      step: { ...(current.step as NonNullable<FunnelState["step"]>), key: "Z2", plan },
+    };
+    const identity = makeFakeIdentityClient(() => ({ status: 200, body: me([]) }));
+    const withPlan = makeFakeIdentityClient(() => ({ status: 200, body: z2 }));
+    const read = await serviceOf(withPlan.client, identity.client, resolver, unusedReport).get(
+      undefined,
+      "f-1",
+      false,
+      "c1",
+    );
+    expect(read.step?.plan).toEqual(plan);
+
+    // Deploy order: this edge goes out before the morpheo that sends `plan`.
+    const { plan: _dropped, ...olderStep } = current.step as NonNullable<FunnelState["step"]>;
+    const older = makeFakeIdentityClient(() => ({
+      status: 200,
+      body: { ...current, step: olderStep },
+    }));
+    const readOlder = await serviceOf(older.client, identity.client, resolver, unusedReport).get(
+      undefined,
+      "f-1",
+      false,
+      "c1",
+    );
+    expect(readOlder.step?.plan).toEqual([]);
   });
 
   it("strips the panel from the result as well as the step", () => {
@@ -291,6 +362,49 @@ describe("FunnelProxyService", () => {
     const service = serviceOf(morpheo.client, identity.client, resolver, report.client);
     const pdf = await service.reportPdf(SESSION, "f-1", "es", "c1");
     expect(pdf.templateVersion).toBe("report_v2");
+  });
+
+  it("lays the PDF out in the interview's language, not the app's", async () => {
+    const finished: FunnelState = {
+      ...state(),
+      status: "finished",
+      step: null,
+      owned: true,
+      locale: "ca",
+      result: {
+        stoppedBy: null,
+        alerts: [],
+        mainAction: "TERAPIA",
+        associatedActions: [],
+        testToConsider: null,
+        texts: [{ template: "T_INSOMNIO", text: "M’explica que…" }],
+        instruments: [],
+        instrumentsNote: null,
+        contentVersion: "2.3",
+        rulesVersion: "2.2",
+        panel: null,
+      },
+    };
+    const morpheo = makeFakeIdentityClient(() => ({ status: 200, body: finished }));
+    const identity = makeFakeIdentityClient(() => ({ status: 200, body: me([]) }));
+    const report = makeFakeIdentityClient((req) => {
+      expect(JSON.parse(req.body ?? "{}").locale).toBe("ca");
+      return {
+        status: 200,
+        body: {
+          assessmentId: "f-1",
+          templateVersion: "report_v2",
+          definitionVersion: "2.2",
+          contentVersion: "2.3",
+          locale: "ca",
+          createdAt: "2026-11-21T10:00:00+00:00",
+          pdfBase64: Buffer.from("%PDF-1.7").toString("base64"),
+        },
+      };
+    });
+    const service = serviceOf(morpheo.client, identity.client, resolver, report.client);
+    const pdf = await service.reportPdf(SESSION, "f-1", "es", "c1");
+    expect(pdf.locale).toBe("ca");
   });
 
   it("hands the one-page report to the report service when morpheo built one", async () => {

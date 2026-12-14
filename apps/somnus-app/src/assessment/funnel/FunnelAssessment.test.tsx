@@ -50,6 +50,7 @@ function step(overrides: Partial<FunnelStep> = {}): FunnelStep {
     phase: "start",
     answeredCount: 0,
     extraction: null,
+    plan: [],
     panel: null,
     ...overrides,
   };
@@ -148,7 +149,8 @@ describe("FunnelAssessment", () => {
     renderWithProviders(<FunnelAssessment />);
     expect(screen.getByRole("button", { name: es("funnel.actions.start") })).toBeDisabled();
     await startInterview(user);
-    expect(edgeMock.startFunnel).toHaveBeenCalledWith(false);
+    // The interview is held in the app's language (es here).
+    expect(edgeMock.startFunnel).toHaveBeenCalledWith(false, "es");
     expect(await screen.findByRole("heading", { name: "¿Qué edad tiene?" })).toBeVisible();
   });
 
@@ -172,6 +174,42 @@ describe("FunnelAssessment", () => {
     await user.click(screen.getByRole("button", { name: es("funnel.actions.continue") }));
     expect(edgeMock.answerFunnel).toHaveBeenCalledWith("f-1", { key: "AGE", value: 52 }, false);
     expect(await screen.findByRole("heading", { name: "¿S1?" })).toBeVisible();
+  });
+
+  it("shows the safety questions in their own look, with the red button at its largest", async () => {
+    const user = userEvent.setup();
+    edgeMock.startFunnel.mockResolvedValue(
+      state({
+        step: step({ key: "S4@end", questionId: "S4", type: "yes_no", text: "¿S4?", unit: null }),
+        emergency: {
+          known: true,
+          country: "FR",
+          region: null,
+          contacts: [
+            { number: "112", kind: "emergency", label: "Urgences" },
+            { number: "3114", kind: "crisis", label: "3114" },
+          ],
+        },
+      }),
+    );
+    renderWithProviders(<FunnelAssessment />);
+    await startInterview(user);
+    const heading = await screen.findByRole("heading", { name: "¿S4?" });
+    expect(heading.closest("section")).toHaveAttribute("data-safety", "true");
+    expect(screen.getByText(es("funnel.safety.label"))).toBeVisible();
+    const button = screen.getByTestId("emergency-button");
+    expect(button).toHaveTextContent(es("funnel.emergency.buttonLong"));
+    await user.click(button);
+    expect(screen.getByRole("link", { name: /3114/ })).toHaveAttribute("href", "tel:3114");
+  });
+
+  it("keeps the red button on an ordinary question, and the question in its usual look", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<FunnelAssessment />);
+    await startInterview(user);
+    const heading = await screen.findByRole("heading", { name: "¿Qué edad tiene?" });
+    expect(heading.closest("section")).not.toHaveAttribute("data-safety");
+    expect(screen.getByTestId("emergency-button")).toHaveTextContent(es("funnel.emergency.button"));
   });
 
   it("always offers «No lo sé» and «Prefiero no responder»", async () => {
@@ -253,6 +291,63 @@ describe("FunnelAssessment", () => {
       }),
     );
     expect(edgeMock.rewindFunnel).toHaveBeenCalledWith("f-1", "Q05", false);
+  });
+
+  it("explains the possible problem and the next step before asking Z2", async () => {
+    const user = userEvent.setup();
+    const plan = [
+      "Esto encaja con un posible insomnio persistente.",
+      "Le proponemos una terapia específica para el insomnio, llamada TCC-I.",
+    ];
+    edgeMock.startFunnel.mockResolvedValue(
+      state({
+        step: step({
+          key: "Z2",
+          questionId: "Z2",
+          type: "free_text",
+          text: "¿Qué le facilitaría seguir este plan?",
+          unit: null,
+          answeredCount: 30,
+          phase: "closing",
+          plan,
+        }),
+      }),
+    );
+    renderWithProviders(<FunnelAssessment />);
+    await startInterview(user);
+    const box = await screen.findByTestId("funnel-step-plan");
+    expect(box).toHaveTextContent(plan[0] ?? "");
+    expect(box).toHaveTextContent(plan[1] ?? "");
+    const question = screen.getByRole("heading", { name: "¿Qué le facilitaría seguir este plan?" });
+    // The plan comes first, then the question about it.
+    expect(box.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("asks Z2 alone when an edge that predates the plan sends none", async () => {
+    const user = userEvent.setup();
+    const { plan: _absent, ...older } = step({
+      key: "Z2",
+      questionId: "Z2",
+      type: "free_text",
+      text: "¿Qué le facilitaría seguir este plan?",
+      unit: null,
+      phase: "closing",
+    });
+    edgeMock.startFunnel.mockResolvedValue(state({ step: older as FunnelStep }));
+    renderWithProviders(<FunnelAssessment />);
+    await startInterview(user);
+    expect(
+      await screen.findByRole("heading", { name: "¿Qué le facilitaría seguir este plan?" }),
+    ).toBeVisible();
+    expect(screen.queryByTestId("funnel-step-plan")).toBeNull();
+  });
+
+  it("shows no plan box on a step without one", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<FunnelAssessment />);
+    await startInterview(user);
+    expect(await screen.findByRole("heading", { name: "¿Qué edad tiene?" })).toBeVisible();
+    expect(screen.queryByTestId("funnel-step-plan")).toBeNull();
   });
 
   it("shows the final text as it comes, with the PDF only for an owned interview", async () => {
@@ -337,6 +432,7 @@ describe("FunnelAssessment", () => {
       limits: ["No es un diagnóstico."],
       sources: [],
       professional: null,
+      person: { age: 52, sex: "hombre" as const },
     };
     edgeMock.startFunnel.mockResolvedValue(
       state({ status: "finished", step: null, result: { ...RESULT, report }, owned: true }),
@@ -344,6 +440,10 @@ describe("FunnelAssessment", () => {
     renderWithProviders(<FunnelAssessment />);
     await startInterview(user);
     expect(await screen.findByText(report.headline[0] ?? "")).toBeVisible();
+    // Jesús, 21/11/2026: the sex asked at the start appears in the report.
+    expect(screen.getByTestId("funnel-report-person")).toHaveTextContent(
+      "Edad: 52 años · Sexo: Hombre",
+    );
     expect(screen.getByText("Se despierta varias veces por la noche.")).toBeVisible();
     expect(screen.getByText(RESULT.texts[0]?.text ?? "")).toBeVisible();
     expect(screen.getByText(report.steps[0] ?? "")).toBeVisible();
@@ -491,7 +591,7 @@ describe("FunnelAssessment", () => {
     );
     renderWithProviders(<FunnelAssessment me={staff} />);
     await startInterview(user);
-    expect(edgeMock.startFunnel).toHaveBeenCalledWith(true);
+    expect(edgeMock.startFunnel).toHaveBeenCalledWith(true, "es");
     const panel = await screen.findByTestId("team-panel");
     await user.click(screen.getByText(es("funnel.panel.title")));
     expect(panel).toHaveTextContent("pendiente: archivo oficial de Jesús");

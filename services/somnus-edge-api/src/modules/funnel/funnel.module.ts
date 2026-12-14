@@ -1,4 +1,9 @@
 import { Module } from "@nestjs/common";
+import { loadEdgeConfig } from "../../config/edge-config.js";
+import {
+  DEFAULT_GEOIP_DB_PATH,
+  PlaceResolver,
+} from "../../infrastructure/geolocation/place-resolver.js";
 import { SessionsModule } from "../sessions/sessions.module.js";
 import { FunnelController } from "./funnel.controller.js";
 import { FunnelProxyService } from "./funnel.service.js";
@@ -11,7 +16,14 @@ import { FunnelProxyService } from "./funnel.service.js";
 @Module({
   imports: [SessionsModule],
   controllers: [FunnelController],
-  providers: [FunnelProxyService],
+  providers: [
+    FunnelProxyService,
+    {
+      provide: PlaceResolver,
+      useFactory: () =>
+        new PlaceResolver(loadEdgeConfig(process.env).GEOIP_DB_PATH ?? DEFAULT_GEOIP_DB_PATH),
+    },
+  ],
   exports: [FunnelProxyService],
 })
 export class FunnelModule {}

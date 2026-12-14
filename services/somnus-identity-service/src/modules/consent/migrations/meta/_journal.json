@@ -43,6 +43,13 @@
       "when": 1793707200000,
       "tag": "0005_legal_v4_case_records",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1796558400000,
+      "tag": "0006_legal_v5_emergency_place",
+      "breakpoints": true
     }
   ]
 }

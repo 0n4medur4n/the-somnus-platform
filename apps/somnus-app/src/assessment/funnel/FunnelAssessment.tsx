@@ -1,4 +1,10 @@
-import type { FunnelState, MeResponse, SupportedLocale } from "@somnus/api-contracts";
+import {
+  DEFAULT_LOCALE,
+  type FunnelState,
+  isSupportedLocale,
+  type MeResponse,
+  type SupportedLocale,
+} from "@somnus/api-contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,6 +20,7 @@ import { activeLocale } from "../../i18n/index.js";
 import { ApiRequestError } from "../../lib/api.js";
 import { edge } from "../../lib/edge.js";
 import { CONSENT_SOURCE, CONSENT_STATUS_QUERY, legalDocumentsQuery } from "../consent-queries.js";
+import { EmergencyButton, isSafetyQuestion } from "./EmergencyButton.js";
 import { FunnelProgress } from "./FunnelProgress.js";
 import { FunnelResultView } from "./FunnelResultView.js";
 import { type AnswerBody, StepView } from "./StepView.js";
@@ -153,7 +160,7 @@ export function FunnelAssessment({
         await edge.recordConsent("health_data_processing", CONSENT_SOURCE, legalLocale);
         await queryClient.invalidateQueries({ queryKey: CONSENT_STATUS_QUERY });
       }
-      return edge.startFunnel(staff);
+      return edge.startFunnel(staff, isSupportedLocale(locale) ? locale : DEFAULT_LOCALE);
     });
   }
 
@@ -185,6 +192,11 @@ export function FunnelAssessment({
   const step = interview?.step ?? null;
   // The report is the whole screen: the intro about questions has no place beside it.
   const atResult = phase === "interview" && step === null && interview?.result != null;
+  // The red button: on every screen of the interview, at its largest where
+  // safety is being asked about or the result is urgent (ADR 0033).
+  const emergencyProminent =
+    (step !== null && isSafetyQuestion(step.questionId)) ||
+    (atResult && interview?.result?.report?.layout === "urgent");
 
   return (
     <Wrapper
@@ -214,9 +226,6 @@ export function FunnelAssessment({
           {t("funnel.title")}
         </h1>
         {atResult ? null : <p className="text-somnus-subtle">{t("funnel.intro")}</p>}
-        {locale !== "es" ? (
-          <p className="text-sm text-somnus-subtle">{t("funnel.spanishOnly")}</p>
-        ) : null}
       </header>
 
       {phase === "loading" ? <p role="status">{t("funnel.loading")}</p> : null}
@@ -288,6 +297,7 @@ export function FunnelAssessment({
 
       {(phase === "interview" || phase === "correct") && interview ? (
         <>
+          <EmergencyButton emergency={interview.emergency} prominent={emergencyProminent} />
           <FunnelProgress
             phase={step ? step.phase : "result"}
             answered={step ? step.answeredCount : interview.history.length}

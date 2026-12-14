@@ -39,8 +39,10 @@ resource "google_cloud_run_v2_service" "this" {
           cpu    = var.cpu
           memory = var.memory
         }
-        # No CPU throttling outside requests would defeat scale-to-zero
-        # cost policy (build plan §2); keep the default (throttled).
+        # Stated explicitly, never omitted: with `resources.limits` declared on
+        # google_cloud_run_v2_service, omitting cpu_idle results in CPU always
+        # allocated (instance-based billing), which defeats build plan §2.
+        cpu_idle = var.cpu_idle
       }
 
       ports {
@@ -106,6 +108,10 @@ resource "google_cloud_run_v2_service" "this" {
       # next `terraform apply` would silently roll the service back to
       # var.image (the bootstrap placeholder).
       template[0].containers[0].image,
+      # `gcloud run deploy` stamps these. They record the last client, and
+      # clearing them would not change how the service runs.
+      client,
+      client_version,
     ]
   }
 }

@@ -16,6 +16,10 @@
   --color-somnus-subtle: #9fb0c3;
   --color-somnus-danger: #f87171;
   --color-somnus-success: #4ade80;
+  /* Safety questions (S1-S4): yellow text, >= 7:1 on the surface. */
+  --color-somnus-warning: #facc15;
+  /* The red emergency button: white text on it >= 4.5:1 in every appearance. */
+  --color-somnus-alert: #dc2626;
   --font-sans:
     Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
@@ -39,6 +43,8 @@
   --color-somnus-subtle: #475569;
   --color-somnus-danger: #b91c1c;
   --color-somnus-success: #15803d;
+  --color-somnus-warning: #713f12;
+  --color-somnus-alert: #b91c1c;
 }
 
 /* High contrast: black on white, dark borders, deep blue for actions. */
@@ -53,6 +59,8 @@
   --color-somnus-subtle: #1f2937;
   --color-somnus-danger: #9b0000;
   --color-somnus-success: #0b5d1e;
+  --color-somnus-warning: #6b3a00;
+  --color-somnus-alert: #9b0000;
 }
 
 /* Gentle entrances and exits for questions and steps. The reduced-motion rule

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DriveDictationRequestSchema, DriveDictationSessionSchema } from "../drive/speech.js";
+import { LocaleSchema } from "../locale.js";
 import { FREE_TEXT_MAX_LENGTH, findIdentifyingData } from "./identifying-data.js";
 
 /**
@@ -201,6 +202,13 @@ export const FunnelStepSchema = z
     answeredCount: z.number().int().min(0),
     /** The confirmation screen's items (only on a `confirm_extraction` step). */
     extraction: FunnelExtractionSchema.nullable(),
+    /**
+     * Z2 only (v0.2 p. 10, «Explicar posible problema y siguiente paso»): the
+     * possible problem and the next step, sentences of the approved orientation
+     * text, shown before the question. Empty on every other step. Defaults to
+     * empty so an edge on this contract still reads a morpheo that predates it.
+     */
+    plan: z.array(z.string().min(1)).max(2).default([]),
     panel: FunnelStepPanelSchema.nullable(),
   })
   .strict();
@@ -236,6 +244,20 @@ export const FunnelResultPanelSchema = z
   })
   .strict();
 export type FunnelResultPanel = z.infer<typeof FunnelResultPanelSchema>;
+
+/**
+ * Who a report is about, as they answered at the start (Jesús, 21/11/2026): the
+ * age, and the sex asked right after it. Null where they did not say. No rule
+ * reads either; the labels come from the reader's locale files.
+ */
+export const FUNNEL_SEXES = ["mujer", "hombre"] as const;
+export const FunnelReportPersonSchema = z
+  .object({
+    age: z.number().int().min(0).max(120).nullable(),
+    sex: z.enum(FUNNEL_SEXES).nullable(),
+  })
+  .strict();
+export type FunnelReportPerson = z.infer<typeof FunnelReportPersonSchema>;
 
 /**
  * The patient's report (one page) and the professional's page, built by morpheo
@@ -303,6 +325,11 @@ export const FunnelReportSchema = z
       })
       .strict()
       .nullable(),
+    /**
+     * Age and sex (standard layout only). Optional so this edge accepts a morpheo
+     * that does not send it yet: deploy the edge and the report service first.
+     */
+    person: FunnelReportPersonSchema.nullable().optional(),
   })
   .strict();
 export type FunnelReport = z.infer<typeof FunnelReportSchema>;
@@ -335,6 +362,32 @@ export const FunnelHistoryItemSchema = z
   .strict();
 export type FunnelHistoryItem = z.infer<typeof FunnelHistoryItemSchema>;
 
+/**
+ * The red emergency button's numbers (ADR 0033, owner decision 2026-12-06): those
+ * of the place the interview is held from -- country and, in Spain, community --
+ * read by the edge from the IP when it starts (never the IP itself). Unknown
+ * place: `known` false and 112. Labels come in the interview's language.
+ */
+export const FUNNEL_EMERGENCY_KINDS = ["emergency", "health", "crisis"] as const;
+export const FunnelEmergencySchema = z
+  .object({
+    known: z.boolean(),
+    country: z.string().length(2).nullable(),
+    region: z.string().min(4).max(8).nullable(),
+    contacts: z.array(
+      z
+        .object({
+          // Digits and spaces; a leading "*" for short codes such as Chile's *4141.
+          number: z.string().regex(/^\*?[0-9][0-9 ]{1,15}$/),
+          kind: z.enum(FUNNEL_EMERGENCY_KINDS),
+          label: z.string().min(1),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+export type FunnelEmergency = z.infer<typeof FunnelEmergencySchema>;
+
 export const FunnelStateSchema = z
   .object({
     sessionId: z.string().min(1),
@@ -351,12 +404,26 @@ export const FunnelStateSchema = z
      * the person's own saved interview remains: it never gets a new case.
      */
     caseCode: z.string().min(1).nullable().optional(),
+    /**
+     * The language the interview is held in, fixed when it starts: its questions,
+     * result and report read in it, whatever language the app shows later.
+     * Optional so this edge accepts a morpheo that does not send it yet.
+     */
+    locale: LocaleSchema.nullable().optional(),
+    /** Optional so this edge accepts a morpheo that does not send it yet. */
+    emergency: FunnelEmergencySchema.nullable().optional(),
   })
   .strict();
 export type FunnelState = z.infer<typeof FunnelStateSchema>;
 
-/** Starts an interview. The health-data consent is required before anything is asked. */
-export const FunnelCreateRequestSchema = z.object({ consentGiven: z.literal(true) }).strict();
+/**
+ * Starts an interview. The health-data consent is required before anything is
+ * asked. `locale` is the app's language: the interview is held in it when
+ * morpheo has it enabled (FUNNEL_LOCALES), in Spanish otherwise.
+ */
+export const FunnelCreateRequestSchema = z
+  .object({ consentGiven: z.literal(true), locale: LocaleSchema.nullable().optional() })
+  .strict();
 export type FunnelCreateRequest = z.infer<typeof FunnelCreateRequestSchema>;
 
 const noIdentifyingData = (text: string) => findIdentifyingData(text).length === 0;

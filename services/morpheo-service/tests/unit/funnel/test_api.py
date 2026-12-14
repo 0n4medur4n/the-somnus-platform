@@ -78,9 +78,19 @@ def _answer(client: TestClient, state: dict[str, Any], body: dict[str, Any]) -> 
     return client.post(f"{BASE}/sessions/{state['sessionId']}/answers", json=body)
 
 
-def _play(client: TestClient, vignette: dict[str, Any]) -> dict[str, Any]:
+def _adult(client: TestClient, state: dict[str, Any], age: int = 40) -> dict[str, Any]:
+    """The start: the age, then the sex (Jesús, 21/11/2026)."""
+    state = _answer(client, state, {"key": "AGE", "value": age}).json()
+    assert state["step"]["key"] == "SEX", state["step"]
+    adult: dict[str, Any] = _answer(client, state, {"key": "SEX", "value": "mujer"}).json()
+    return adult
+
+
+def _play(
+    client: TestClient, vignette: dict[str, Any], seen: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
     """Plays a vignette over HTTP, checking at every step that the API serves
-    exactly the step the engine would."""
+    exactly the step the engine would (`seen` collects the steps served)."""
     registry = load_registry(Settings(_env_file=None))
     state = _start(client)
     local: dict[str, Answer] = {}
@@ -90,6 +100,8 @@ def _play(client: TestClient, vignette: dict[str, Any]) -> dict[str, Any]:
             assert state["step"] is None
             return state
         assert state["step"]["key"] == step.key
+        if seen is not None:
+            seen.append(state["step"])
         answer, _ = scripted_answer(vignette, step)
         response = _answer(client, state, answer_request(step.key, answer, step.definition))
         assert response.status_code == 200, (step.key, response.text)
@@ -107,6 +119,25 @@ def test_every_vignette_ends_with_the_runners_final_text(
     assert state["result"]["texts"] == [{"template": t, "text": x} for t, x in expected.texts]
     assert state["result"]["mainAction"] == expected.accion_principal
     assert state["status"] in ("finished", "stopped")
+
+
+@pytest.mark.parametrize("vignette", VIGNETTES, ids=lambda v: v["id"])
+def test_z2_explains_the_problem_and_the_next_step_the_result_then_shows(
+    client: TestClient, vignette: dict[str, Any]
+) -> None:
+    """v0.2 p. 10: «Explicar posible problema y siguiente paso. ¿Qué le facilitaría
+    seguir este plan?». The plan is the result's own sentences, never new text."""
+    seen: list[dict[str, Any]] = []
+    state = _play(client, vignette, seen)
+    z2 = [s for s in seen if s["questionId"] == "Z2"]
+    assert all(s["plan"] == [] for s in seen if s["questionId"] != "Z2")
+    if not z2:
+        return  # stopped before the closing (an emergency): there is no plan to follow
+    plan = z2[0]["plan"]
+    assert 1 <= len(plan) <= 2, plan
+    final = " ".join(t["text"] for t in state["result"]["texts"])
+    for sentence in plan:
+        assert sentence in final, sentence
 
 
 def test_a_question_asked_again_for_coherence_goes_through_the_api(client: TestClient) -> None:
@@ -155,7 +186,7 @@ def test_an_answer_must_fit_the_step(client: TestClient) -> None:
 
 def test_free_text_with_identifying_data_is_refused(client: TestClient) -> None:
     state = _start(client)
-    state = _answer(client, state, {"key": "AGE", "value": 40}).json()
+    state = _adult(client, state, 40)
     assert state["step"]["key"] == "Q01" and state["step"]["type"] == "free_text"
     response = _answer(
         client, state, {"key": "Q01", "value": "Duermo mal, llamadme al 612 345 678"}
@@ -167,14 +198,14 @@ def test_free_text_with_identifying_data_is_refused(client: TestClient) -> None:
 def test_after_the_age_comes_the_narrative_as_v02_orders(client: TestClient) -> None:
     """v0.2 pp. 1 and 14: AGE -> Q01-Q18; the safety block comes at the end."""
     state = _start(client)
-    state = _answer(client, state, {"key": "AGE", "value": 40}).json()
+    state = _adult(client, state, 40)
     assert state["step"]["key"] == "Q01"
     assert state["step"]["phase"] == "story"
 
 
 def test_a_risk_in_the_narrative_asks_s4_at_once_and_a_yes_stops(client: TestClient) -> None:
     state = _start(client)
-    state = _answer(client, state, {"key": "AGE", "value": 40}).json()
+    state = _adult(client, state, 40)
     text = "Duermo fatal y a veces pienso en quitarme la vida"
     state = _answer(client, state, {"key": "Q01", "value": text}).json()
     assert state["step"]["key"] == "S4@exception:Q01"
@@ -188,12 +219,12 @@ def test_a_risk_in_the_narrative_asks_s4_at_once_and_a_yes_stops(client: TestCli
 
 def test_back_undoes_the_last_answer(client: TestClient) -> None:
     state = _start(client)
-    state = _answer(client, state, {"key": "AGE", "value": 40}).json()
+    state = _adult(client, state, 40)
     state = _answer(client, state, {"key": "Q01", "value": "Me despierto mucho"}).json()
     assert state["step"]["key"] == "Q02"
     back = client.post(f"{BASE}/sessions/{state['sessionId']}/back").json()
     assert back["step"]["key"] == "Q01"
-    assert [item["key"] for item in back["history"]] == ["AGE"]
+    assert [item["key"] for item in back["history"]] == ["AGE", "SEX"]
     assert back["history"][0]["answer"] == "40 años"
 
 
@@ -238,7 +269,7 @@ def test_each_step_carries_the_team_panel(client: TestClient) -> None:
 
 def test_the_s2_warning_and_safe_place_question_are_served_as_steps(client: TestClient) -> None:
     state = _start(client)
-    state = _answer(client, state, {"key": "AGE", "value": 50}).json()
+    state = _adult(client, state, 50)
     state = _answer(
         client, state, {"key": "Q01", "value": "Soy camionero y conduzco de noche"}
     ).json()

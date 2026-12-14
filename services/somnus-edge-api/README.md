@@ -68,7 +68,14 @@ there is no metadata server), and `INTERNAL_TIMEOUT_MS`.
 
 1. The SPA authenticates with Firebase (Auth emulator locally) and gets an ID token.
 2. `POST /v1/sessions` with `{ idToken }`. The edge API **verifies** the
-   token (`firebase-admin`), then creates a server-side session.
+   token (`firebase-admin`), then creates a server-side session. The
+   session records `client` (`console` only when the request `Origin` is
+   exactly `CONSOLE_ORIGIN`, otherwise `app`), `amr` (`email_link`, because
+   the token's `password` provider does not name the email link and that is
+   the only sign-in this repo enables), `authTime` (the verified token's
+   `auth_time`, not the server clock) and `stepUpAt` (`null`). `createdAt`
+   stays the server clock. None of this is returned, and none of it changes
+   the cookie.
 3. The response sets an **HttpOnly, Secure, SameSite** cookie carrying
    only an opaque, signed session id — never the token, never any
    identity data. The ID token is discarded after verification.
@@ -95,7 +102,9 @@ stack**, Firebase-native revocation is unusable.
 
 So sessions live in a **server-side store**: the cookie carries an
 opaque session id; a Firestore document (`sessions/<id>`) holds
-`{ firebaseUid, email, createdAt, expiresAt, revokedAt }`. `revoke()`
+`{ firebaseUid, email, createdAt, expiresAt, revokedAt }`, and, on sessions
+created now, `client`, `amr`, `authTime` and `stepUpAt`. A document from
+before those fields is read as it is. `revoke()`
 writes `revokedAt` and the very next `validate()` fails — revocation is
 immediate and absolute, with no dependency on Firebase (exactly ADR
 0006's "revoking a user means revoking the session"). Edge-api has no
@@ -148,14 +157,19 @@ startup:
 | `FIREBASE_AUTH_EMULATOR_HOST` | (unset) | Set → firebase-admin uses the Auth emulator. |
 | `FIRESTORE_EMULATOR_HOST` | (unset) | Set → Firestore client uses the emulator. |
 | `SESSION_COOKIE_NAME` | `__session` | The only name Firebase Hosting forwards (ADR 0016). |
-| `COOKIE_SECRET` | dev fallback | Signs the session cookie and keys the CSRF token; **required in prod**. |
+| `NODE_ENV` | (unset) | Only `development` and `test` count as local. Anything else, or nothing, is treated as deployed (the image sets `production`). |
+| `COOKIE_SECRET` | dev fallback, local only | Signs the session cookie and keys the CSRF token. Outside local the service **refuses to start** unless it is set, at least 32 bytes, and not a development default or placeholder. |
+| `COOKIE_SECRET_PREVIOUS` | (unset) | Rotation: the retired secret. Cookies and CSRF tokens made with it still verify; only `COOKIE_SECRET` signs. See `docs/security/session-cookies.md`. |
 | `SESSION_TTL_SECONDS` | `604800` (7d) | |
-| `COOKIE_SECURE` | `false` | `true` in every deployed env. |
-| `COOKIE_SAMESITE` | `lax` | |
+| `COOKIE_SECURE` | `false` | `true` in every deployed env; deployed, `false` is refused at startup. |
+| `COOKIE_SAMESITE` | `lax` | `lax` or `strict`; deployed, `none` is refused. |
+| `COOKIE_DOMAIN` | (unset) | Deployed, setting it is refused: the cookie is host-only. |
+| `CONSOLE_ORIGIN` | `https://console.thesomnus.com` | Exact `Origin` that records a session as `console`. Unset keeps this production value. Deployed, it must be `https://host` with a lowercase host and no path, query or whitespace, or the process refuses to start. Development and test may instead use `http://localhost` with an optional port. |
 | `CORS_ORIGINS` | localhost dev origins | Comma-separated Hosting origins. |
 | `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_MS` | `100` / `60000` | Global, keyed by client IP; `/health/live` counts too. Nothing in terraform, the deploy workflows or compose overrides these, so the defaults **are** the deployed limit. The Playwright stack raises `RATE_LIMIT_MAX` for itself (`scripts/e2e-stack.mjs`) because the whole suite shares one IP; `tests/e2e-rate-limit.test.ts` fails if that harness value ever stops diverging from this default. |
 | `BODY_LIMIT_BYTES` | `65536` | |
 | `PROFILE_PHOTOS_BUCKET` | (unset) | Private bucket for profile photos (ADR 0018). Unset: in memory locally; a production process refuses uploads. |
+| `GEOIP_DB_PATH` | `/app/geoip/dbip-city-lite.mmdb` | The IP-to-place database for the emergency numbers (ADR 0033), built into the image. Missing or unreadable: every interview is placed as `--` (112), with one warning; never an error. |
 
 ## Tests
 
@@ -204,6 +218,21 @@ docker build -t somnus-edge-api:dev -f services/somnus-edge-api/Dockerfile .
 ```
 
 Multi-stage, non-root `somnus` user, `node:24-alpine`.
+
+The `geoip` stage downloads DB-IP's free "IP to City Lite" database
+(`scripts/fetch-geoip.mjs`: this month's file, or last month's early in a month)
+and the runtime image holds it at `/app/geoip/dbip-city-lite.mmdb` (about 125 MB).
+Licence CC BY 4.0: wherever the place is used, the app credits "IP Geolocation by
+DB-IP" with a link to https://db-ip.com. The build fails if no file downloads.
+
+### The place of an interview (ADR 0033)
+
+When an interview starts, `PlaceResolver` reads the client IP (Fastify
+`trustProxy`) in the local database and forwards only codes to Morpheo as
+`X-Somnus-Place`: `ES-CT` (Spain by community, matched from DB-IP's English
+name), `FR` (any other country), or `--` (not placed). The IP is never sent,
+logged or stored. The database loads on the first interview of an instance, not
+at boot.
 
 ## Build plan
 

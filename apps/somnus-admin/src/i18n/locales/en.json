@@ -667,6 +667,8 @@
     "create": "Create",
     "uploads": "Encrypted uploads",
     "uploadFailed": "Could not upload.",
+    "sessionExpired": "The session expired. Sign in again in another tab and come back to this one without closing it. Your text is still here.",
+    "sessionExpiredRetry": "Retry save",
     "dropToUpload": "Drop to encrypt and upload to {{folder}}",
     "inFolder": "in {{folder}}",
     "actionsFor": "Actions for {{name}}",
@@ -707,6 +709,7 @@
         "dirty": "Unsaved changes",
         "saving": "Saving…",
         "error": "Not saved",
+        "expired": "Session expired",
         "conflict": "Version conflict"
       },
       "conflict": "Someone else saved a newer version of this document. Export your text if you need it and reopen the document.",
@@ -1254,6 +1257,7 @@
       "INFORMACION_INSUFICIENTE": "Not enough information",
       "TERAPIA": "Therapy",
       "HABITOS": "Habits",
+      "SEGUIMIENTO": "Follow-up",
       "SIN_ORIENTACION": "No guidance"
     },
     "template": {
@@ -1269,7 +1273,11 @@
       "T_RECIENTE": "Recent problem",
       "T_INCOMPLETO": "Incomplete information",
       "T_SEGURIDAD": "Interview stopped for safety",
-      "T_SIN_ORIENTACION": "No guidance"
+      "T_SIN_ORIENTACION": "No guidance",
+      "T_SIN_IMPACTO_CANSANCIO": "Difficulty without impact, with tiredness",
+      "T_SIN_IMPACTO": "Difficulty without impact",
+      "T_CANSANCIO": "Tiredness without night difficulty",
+      "T_RONQUIDO": "Isolated snoring"
     }
   }
 }
