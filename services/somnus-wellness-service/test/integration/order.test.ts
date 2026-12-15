@@ -9,6 +9,7 @@ import {
   item,
   newDevice,
   openDatabase,
+  rowsOfPerson,
   sync,
   userId,
 } from "./support/harness.js";
@@ -45,6 +46,14 @@ describe("receive position (ADR 0036 §4, test 7)", () => {
     if (!scopeB) throw new Error("bad fixture");
     const bBefore = await new PersonSequencesRepository(db).current(scopeB);
     expect(bBefore).toBe(2);
+
+    // A has never written: no person_sequences row exists, so the 50 writes
+    // also race to create it (the first write of a person, ADR 0036 §4).
+    expect(await rowsOfPerson(pool, A)).toEqual({
+      devices: 0,
+      idempotency_records: 0,
+      person_sequences: 0,
+    });
 
     const responses = await Promise.all(
       Array.from({ length: 50 }, (_, i) =>

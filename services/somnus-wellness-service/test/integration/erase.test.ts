@@ -88,6 +88,34 @@ describe("deletion complete (ADR 0035 §6, test 9)", () => {
     expect(response.body).not.toContain(B);
   });
 
+  it("answers identically for a wrong secret and for a device that does not exist", async () => {
+    const device = newDevice();
+    await sync(h.app, B, device, [item(1)]);
+    const wrongSecret = await deviceStatus(h.app, {
+      ...device,
+      deviceSecret: newDevice().deviceSecret,
+    });
+    const noDevice = await deviceStatus(h.app, newDevice());
+    const comparable = (r: typeof wrongSecret) => ({
+      status: r.statusCode,
+      body: r.body,
+      type: r.headers["content-type"],
+      length: r.headers["content-length"],
+    });
+    expect(comparable(wrongSecret)).toEqual(comparable(noDevice));
+    expect(noDevice.json()).toEqual({ status: "unknown" });
+  });
+
+  it("returns only known or unknown, and nothing else", async () => {
+    const device = newDevice();
+    await sync(h.app, B, device, [item(1)]);
+    for (const asked of [device, newDevice()]) {
+      const body = (await deviceStatus(h.app, asked)).json() as Record<string, unknown>;
+      expect(Object.keys(body)).toEqual(["status"]);
+      expect(["known", "unknown"]).toContain(body["status"]);
+    }
+  });
+
   it("a person who was never seen erases with the same answer", async () => {
     const stranger = userId();
     const response = await erase(h.app, stranger);
