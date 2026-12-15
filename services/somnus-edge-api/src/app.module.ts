@@ -16,6 +16,7 @@ import { ConsentModule } from "./modules/consent/consent.module.js";
 import { FunnelModule } from "./modules/funnel/funnel.module.js";
 import { HealthModule } from "./modules/health/health.module.js";
 import { MeModule } from "./modules/me/me.module.js";
+import { MiSuenoModule } from "./modules/mi-sueno/mi-sueno.module.js";
 import { MorpheoModule } from "./modules/morpheo/morpheo.module.js";
 import { OrganizationsModule } from "./modules/organizations/organizations.module.js";
 import { PlatformInvitationModule } from "./modules/platform-invitation/platform-invitation.module.js";
@@ -44,6 +45,7 @@ export { ROOT_LOGGER };
     PlatformInvitationModule,
     OrganizationsModule,
     MorpheoModule,
+    MiSuenoModule,
     ReportsModule,
     AuthEmailLinkModule,
   ],
