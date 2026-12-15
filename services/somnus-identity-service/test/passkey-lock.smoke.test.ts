@@ -212,27 +212,65 @@ function future(): Date {
   return new Date(Date.now() + 60 * 60 * 1000);
 }
 
+/**
+ * FOR UPDATE outside an explicit transaction does not lock on TiDB, so this
+ * check must use a transaction, as createUnderPendingCap and
+ * completePendingSignIn do. The plain SELECT stays autocommit and must finish
+ * in under a second.
+ */
 async function assertForUpdateBlocksPlainSelectDoesNot(pool: Pool, userId: string): Promise<void> {
   const hold = await pool.getConnection();
+  const waiter = await pool.getConnection();
+  let holdOpen = false;
+  let waiterOpen = false;
+  let waiting: Promise<void> | undefined;
   try {
     await hold.beginTransaction();
+    holdOpen = true;
     await hold.query("SELECT id FROM passkey_user_handles WHERE user_id = ? FOR UPDATE", [userId]);
     const started = Date.now();
     await pool.query("SELECT id FROM passkey_user_handles WHERE user_id = ?", [userId]);
     expect(Date.now() - started).toBeLessThan(1_000);
-    const waiting = pool.query("SELECT id FROM passkey_user_handles WHERE user_id = ? FOR UPDATE", [
-      userId,
-    ]);
     let finished = false;
-    void waiting.then(() => {
+    waiting = (async () => {
+      await waiter.beginTransaction();
+      waiterOpen = true;
+      await waiter.query("SELECT id FROM passkey_user_handles WHERE user_id = ? FOR UPDATE", [
+        userId,
+      ]);
       finished = true;
-    });
+    })();
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(finished).toBe(false);
     await hold.commit();
+    holdOpen = false;
     await waiting;
     expect(finished).toBe(true);
+    await waiter.commit();
+    waiterOpen = false;
   } finally {
+    if (holdOpen) {
+      try {
+        await hold.rollback();
+      } catch {
+        // Already committed or closed.
+      }
+    }
+    if (waiting) {
+      try {
+        await waiting;
+      } catch {
+        // The waiter failed before it could take the lock.
+      }
+    }
+    if (waiterOpen) {
+      try {
+        await waiter.rollback();
+      } catch {
+        // Already committed or closed.
+      }
+    }
     hold.release();
+    waiter.release();
   }
 }
