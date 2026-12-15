@@ -42,13 +42,24 @@ export class CorrelationInterceptor implements NestInterceptor {
     void res.header(CORRELATION_ID_HEADER, correlationId);
     req.somnusLog = this.baseLogger.withCorrelationId(correlationId);
 
+    const url = loggableUrl(req.url);
     return next.handle().pipe(
       tap({
-        next: () => req.somnusLog?.debug("request handled", { method: req.method, url: req.url }),
-        error: () => req.somnusLog?.debug("request errored", { method: req.method, url: req.url }),
+        next: () => req.somnusLog?.debug("request handled", { method: req.method, url }),
+        error: () => req.somnusLog?.debug("request errored", { method: req.method, url }),
       }),
     );
   }
+}
+
+/**
+ * The URL as logged. Mi Sueño routes lose their query string: it carries a
+ * device id, and nothing that identifies a person or a device of Mi Sueño
+ * reaches a log (ADR 0034 §2). Every other route logs as it always has.
+ */
+export function loggableUrl(url: string): string {
+  const path = url.split("?")[0] ?? url;
+  return path.startsWith("/v1/mi-sueno/") ? path : url;
 }
 
 function readHeader(
