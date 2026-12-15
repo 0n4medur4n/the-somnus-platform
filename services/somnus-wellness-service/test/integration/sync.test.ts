@@ -127,7 +127,7 @@ describe("idempotent sync (ADR 0036 §2, test 4)", () => {
     const unknown = item(1, "diary.entry");
     const response = await sync(h.app, A, device, [unknown, item(2)]);
     expect(results(response)).toEqual(["refused:UNKNOWN_KIND", "applied"]);
-    expect(results(await sync(h.app, A, device, [unknown]))).toEqual(["replayed"]);
+    expect(results(await sync(h.app, A, device, [unknown]))).toEqual(["refused:UNKNOWN_KIND"]);
     const scope = personScope(A);
     if (!scope) throw new Error("bad fixture");
     const keys = (await new IdempotencyRepository(db).list(scope)).map((r) => r.idempotencyKey);
@@ -138,6 +138,31 @@ describe("idempotent sync (ADR 0036 §2, test 4)", () => {
     const device = newDevice();
     const bad = { ...item(1), payload: { marker: 7 } };
     expect(results(await sync(h.app, A, device, [bad]))).toEqual(["refused:INVALID_PAYLOAD"]);
+  });
+
+  it("a refused item retried gets the same refusal, with no gap and no new error", async () => {
+    const device = newDevice();
+    const unknown = item(1, "diary.entry");
+    const invalid = { ...item(2), payload: { marker: 7 } };
+    const first = await sync(h.app, A, device, [unknown, invalid]);
+    expect(results(first)).toEqual(["refused:UNKNOWN_KIND", "refused:INVALID_PAYLOAD"]);
+    expect((first.json() as { deviceHighWater: number }).deviceHighWater).toBe(2);
+    const before = h.applied.length;
+
+    // The same two items again (same keys, numbers already consumed), alone and
+    // ahead of the next new item.
+    const retry = await sync(h.app, A, device, [unknown, invalid]);
+    expect(retry.statusCode).toBe(200);
+    expect(results(retry)).toEqual(["refused:UNKNOWN_KIND", "refused:INVALID_PAYLOAD"]);
+    expect((retry.json() as { deviceHighWater: number }).deviceHighWater).toBe(2);
+    const withNext = await sync(h.app, A, device, [unknown, invalid, item(3)]);
+    expect(results(withNext)).toEqual([
+      "refused:UNKNOWN_KIND",
+      "refused:INVALID_PAYLOAD",
+      "applied",
+    ]);
+    expect(h.applied.length - before).toBe(1);
+    expect((await state(h.app, A, device.deviceId)).json()).toEqual({ deviceHighWater: 3 });
   });
 
   it("a malformed request is a validation error and changes nothing", async () => {

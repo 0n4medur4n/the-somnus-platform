@@ -1,5 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
+  type MiSuenoRefusalCode,
+  type MiSuenoSyncItem,
   type MiSuenoSyncItemResult,
   type MiSuenoSyncRequest,
   type MiSuenoSyncResponse,
@@ -14,7 +16,7 @@ import { IdempotencyRepository } from "../../infrastructure/db/repositories/idem
 import { PersonSequencesRepository } from "../../infrastructure/db/repositories/person-sequences.repository.js";
 import type { WellnessDb } from "../../infrastructure/db/wellness-db.client.js";
 import { WELLNESS_DB } from "../../infrastructure/db/wellness-db.module.js";
-import { type WellnessWriteKinds, WRITE_KINDS } from "./write-kinds.js";
+import { type WellnessWriteKind, type WellnessWriteKinds, WRITE_KINDS } from "./write-kinds.js";
 
 /**
  * THE write path of Mi Sueño (ADR 0036 §2, §4; test 5): the only code that
@@ -56,8 +58,23 @@ export class SyncService {
           const key = item.idempotencyKey;
 
           if (decision.action === "replay") {
-            if (decision.consumesSeq) highWater = item.deviceSeq;
-            results.push({ idempotencyKey: key, outcome: "replayed" });
+            if (decision.consumesSeq) {
+              highWater = item.deviceSeq;
+              results.push({ idempotencyKey: key, outcome: "replayed" });
+              continue;
+            }
+            // A number already consumed. Its key is recorded only if the item
+            // applied; with no record it was refused, or it applied so long ago
+            // that its key was dropped. The refusal checks are deterministic, so
+            // repeating them gives the first answer again, without storing any
+            // result (ADR 0036 test 6).
+            const recorded = await keys.has(scope, request.deviceId, key);
+            const checked = recorded ? undefined : this.check(item);
+            results.push(
+              checked !== undefined && "refusal" in checked
+                ? { idempotencyKey: key, outcome: "refused", code: checked.refusal }
+                : { idempotencyKey: key, outcome: "replayed" },
+            );
             continue;
           }
           if (decision.action === "refuse-gap") {
@@ -68,18 +85,14 @@ export class SyncService {
           // A refused item is final too (ADR 0036 §2): its number is consumed so
           // the device moves on, and it gets no position and no key record.
           highWater = item.deviceSeq;
-          const handler = this.kinds.get(item.kind);
-          if (handler === undefined) {
-            results.push({ idempotencyKey: key, outcome: "refused", code: "UNKNOWN_KIND" });
+          const checked = this.check(item);
+          if ("refusal" in checked) {
+            results.push({ idempotencyKey: key, outcome: "refused", code: checked.refusal });
             continue;
           }
-          const payload = handler.payload.safeParse(item.payload);
-          if (!payload.success) {
-            results.push({ idempotencyKey: key, outcome: "refused", code: "INVALID_PAYLOAD" });
-            continue;
-          }
+          const { handler, payload } = checked;
           const position = await sequences.nextPosition(scope);
-          await handler.apply(tx, scope, payload.data, position);
+          await handler.apply(tx, scope, payload, position);
           await keys.record(scope, {
             deviceId: request.deviceId,
             idempotencyKey: key,
@@ -98,6 +111,23 @@ export class SyncService {
       { isolationLevel: "read committed" },
     );
     return MiSuenoSyncResponseSchema.parse(response);
+  }
+
+  /**
+   * The checks that refuse an item for what it is, not for when it arrives:
+   * an unknown kind, or a payload its kind's schema rejects. Deterministic for
+   * a given release, so a retry gets the same answer.
+   */
+  private check(
+    item: MiSuenoSyncItem,
+  ):
+    | { refusal: Exclude<MiSuenoRefusalCode, "SEQUENCE_GAP"> }
+    | { handler: WellnessWriteKind; payload: unknown } {
+    const handler = this.kinds.get(item.kind);
+    if (handler === undefined) return { refusal: "UNKNOWN_KIND" };
+    const payload = handler.payload.safeParse(item.payload);
+    if (!payload.success) return { refusal: "INVALID_PAYLOAD" };
+    return { handler, payload: payload.data };
   }
 
   /** The device's high-water mark, after checking (or registering) its secret. */

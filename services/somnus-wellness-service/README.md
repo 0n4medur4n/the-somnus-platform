@@ -64,7 +64,9 @@ One transaction per request, at READ COMMITTED:
 3. Decide each item in device order: at or below the device's high-water mark,
    `replayed`; beyond the next number, `refused` with `SEQUENCE_GAP`; the next
    number with a known key, `replayed`; otherwise apply. An unknown kind or an
-   invalid payload is refused, consumes its number, and gets no position.
+   invalid payload is refused, consumes its number, and gets no position. A
+   retry of it (same key, number already consumed) repeats those two
+   deterministic checks and gets the same refusal; no result is stored.
 4. An applied item takes `last_position + 1` (no AUTO_INCREMENT, no clock), runs
    its kind's handler, and its key is recorded.
 5. Store the new high-water mark and drop the keys older than the device's last
