@@ -253,6 +253,12 @@ module "run_identity" {
     SERVICE_NAME   = "somnus-identity-service"
     DB_SSL         = "true"
     CONSENT_DB_SSL = "true"
+    # ADR 0027 decision 5. The values must be exactly these because identity
+    # refuses anything else. They are read when a ceremony runs, not at boot.
+    # The three optional WebAuthn variables are deliberately not set.
+    # CONSOLE_REQUIRE_PASSKEY is not set and stays off.
+    WEBAUTHN_RP_ID  = "console.thesomnus.com"
+    WEBAUTHN_ORIGIN = "https://console.thesomnus.com"
   }
   secret_env_vars = {
     DATABASE_URL         = { secret_id = "identity-db-url", version = "latest" }
