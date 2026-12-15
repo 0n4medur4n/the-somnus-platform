@@ -29,10 +29,11 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text", "json-summary"],
       // Everything under src counts, so a new file is measured the day it lands.
-      // main.ts is the process bootstrap (exercised by the image's health check),
-      // and the database layer is measured by the integration suite.
+      // main.ts is the process bootstrap (exercised by the image's health check).
+      // The database layer and the Mi Sueño module run against MySQL, so the
+      // integration suite measures them, with the same thresholds.
       include: ["src/**/*.ts"],
-      exclude: ["src/main.ts", "src/infrastructure/db/**"],
+      exclude: ["src/main.ts", "src/infrastructure/db/**", "src/modules/mi-sueno/**"],
       thresholds: {
         lines: 80,
         functions: 80,
