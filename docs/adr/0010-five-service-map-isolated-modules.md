@@ -1,5 +1,8 @@
 # ADR 0010 — Five-service map with isolated modules, not more
 
+> **Amended by ADR 0034** (2026-12-12): the map has six Cloud Run services; the sixth,
+> `somnus-wellness-service`, is for Mi Sueño only. Everything else here is unchanged.
+
 - Status: Accepted
 - Date: 2026-07-21
 - Phase: 1.2

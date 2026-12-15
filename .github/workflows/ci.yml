@@ -561,7 +561,7 @@ jobs:
     name: Deploy frontends to dev Hosting
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: [quality-gate, identity-service, somnus-app, somnus-admin, edge-api, somnus-app-e2e, somnus-marketing, morpheo-service, report-service, worker-service, docker-build]
+    needs: [quality-gate, identity-service, somnus-app, somnus-admin, edge-api, somnus-app-e2e, somnus-marketing, morpheo-service, report-service, worker-service, wellness-service, docker-build]
     # Build plan §20 Checkpoint 9.2 exit: the frontends deploy to dev Hosting
     # from CI. Three sites since Addendum A §A2.1 added the admin console on
     # its own site. PRs get a preview channel; main goes live to dev.
@@ -851,6 +851,99 @@ jobs:
           NOTIFICATIONS_DATABASE_URL: mysql://root:rootpw@127.0.0.1:3306/somnus_notifications
           AUDIT_DATABASE_URL: mysql://root:rootpw@127.0.0.1:3306/somnus_audit
 
+  wellness-service:
+    name: Wellness service (MySQL 8.4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Mi Sueño's service (ADR 0034): NestJS 11 + Fastify 5, its own database
+    # somnus_wellness. Biome, tsc, Vitest with coverage enforced (80 % overall,
+    # 90 % on src/domain), integration and migrations against a loopback
+    # MySQL 8.4 container that dies with the run, and the OpenAPI check.
+    #
+    # The integration setup and db:migrate:down drop tables. The service's own
+    # guard (test/destructive-guard.ts) refuses anything but somnus_wellness on
+    # loopback with the opt-in below; test/architecture/
+    # ci-destructive-guard-wiring.test.ts proves this job keeps it that way. No
+    # `environment:`, so no real credential can reach this job.
+    #
+    # Values reach scripts through env: only, never a ${{ }} inside run:.
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: rootpw
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -prootpw"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=15
+    env:
+      WELLNESS_DATABASE_URL: mysql://root:rootpw@127.0.0.1:3306/somnus_wellness
+      WELLNESS_DB_SSL: "false"
+      SOMNUS_WELLNESS_ALLOW_DESTRUCTIVE_TESTS: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Biome (format and lint)
+        run: pnpm exec biome check services/somnus-wellness-service
+
+      - name: Build shared packages
+        run: pnpm --if-present -r --filter "./packages/*" run build
+
+      - name: Typecheck (tsc --noEmit)
+        run: pnpm --filter @somnus/wellness-service typecheck
+
+      - name: Test (vitest + coverage thresholds)
+        run: pnpm --filter @somnus/wellness-service test:coverage
+
+      - name: Create the somnus_wellness database
+        env:
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          docker exec "$MYSQL_CONTAINER" mysql -uroot -prootpw -e \
+            "CREATE DATABASE IF NOT EXISTS somnus_wellness CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"
+
+      - name: Integration tests (loopback MySQL)
+        run: pnpm --filter @somnus/wellness-service test:integration
+
+      - name: Migrations up, down, up, down
+        run: |
+          set -euo pipefail
+          pnpm --filter @somnus/wellness-service db:migrate
+          pnpm --filter @somnus/wellness-service db:migrate:down
+          pnpm --filter @somnus/wellness-service db:migrate
+          pnpm --filter @somnus/wellness-service db:migrate:down
+
+      - name: OpenAPI is generated and current
+        run: |
+          set -euo pipefail
+          pnpm --filter @somnus/wellness-service generate:openapi
+          git diff --exit-code -- schemas/openapi/wellness-service.json
+
+      - name: Build (nest build)
+        run: pnpm --filter @somnus/wellness-service build
+
   # Proves every service's Dockerfile builds (build plan §22 DoD: "affected
   # Docker images build"). No registry push -- keyless, verification only. The
   # promotion pipeline (deploy.yml) does the tagged build+push on deploy; this
@@ -868,6 +961,7 @@ jobs:
           - somnus-worker
           - morpheo-service
           - somnus-report-service
+          - somnus-wellness-service
     steps:
       - name: Checkout
         uses: actions/checkout@v4

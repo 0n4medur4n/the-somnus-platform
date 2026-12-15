@@ -1,0 +1,4 @@
+-- 0000_init: the first migration of somnus_wellness (ADR 0034 §3).
+-- It creates no table. Applying it starts the service's own migration history
+-- (Drizzle's __drizzle_migrations), so the first table arrives as 0001 on a
+-- history that already exists.
