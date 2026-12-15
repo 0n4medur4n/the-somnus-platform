@@ -12,6 +12,13 @@ export const MiSuenoConfigResponseSchema = z.object({ enabled: z.literal(true) }
 export type MiSuenoConfigResponse = z.infer<typeof MiSuenoConfigResponseSchema>;
 
 /**
+ * GET /v1/mi-sueno/state?deviceId=…: the asking device, as a query parameter
+ * (a GET has no body). The answer is read in the asking person's scope only.
+ */
+export const MiSuenoStateQuerySchema = z.object({ deviceId: UUIDv4Schema }).strict();
+export type MiSuenoStateQuery = z.infer<typeof MiSuenoStateQuerySchema>;
+
+/**
  * GET /v1/mi-sueno/state. In B2 it carries only the highest `deviceSeq` the
  * service has processed for the asking device; each later phase adds the
  * person's own data.

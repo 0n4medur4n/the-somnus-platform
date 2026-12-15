@@ -4,6 +4,7 @@ import {
   MiSuenoDeviceStatusRequestSchema,
   MiSuenoDeviceStatusResponseSchema,
   MiSuenoEraseResponseSchema,
+  MiSuenoStateQuerySchema,
   MiSuenoStateResponseSchema,
 } from "./account.js";
 import {
@@ -28,6 +29,8 @@ export {
   MiSuenoDeviceStatusResponseSchema,
   type MiSuenoEraseResponse,
   MiSuenoEraseResponseSchema,
+  type MiSuenoStateQuery,
+  MiSuenoStateQuerySchema,
   type MiSuenoStateResponse,
   MiSuenoStateResponseSchema,
 } from "./account.js";
@@ -69,6 +72,7 @@ export const MI_SUENO_CONTRACT_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   MiSuenoDeviceStatusResponseSchema,
   MiSuenoEraseResponseSchema,
   MiSuenoRefusalCodeSchema,
+  MiSuenoStateQuerySchema,
   MiSuenoStateResponseSchema,
   MiSuenoSyncItemResultSchema,
   MiSuenoSyncItemSchema,

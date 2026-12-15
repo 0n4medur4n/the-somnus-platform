@@ -10,6 +10,7 @@ import {
   MiSuenoDeviceStatusRequestSchema,
   MiSuenoDeviceStatusResponseSchema,
   MiSuenoEraseResponseSchema,
+  MiSuenoStateQuerySchema,
   MiSuenoStateResponseSchema,
   MiSuenoSyncItemResultSchema,
   MiSuenoSyncItemSchema,
@@ -47,6 +48,7 @@ describe("Mi Sueño contracts: valid fixtures round-trip", () => {
   const valid: Array<[string, z.ZodType, unknown]> = [
     ["config", MiSuenoConfigResponseSchema, { enabled: true }],
     ["state", MiSuenoStateResponseSchema, { deviceHighWater: 0 }],
+    ["state query", MiSuenoStateQuerySchema, { deviceId: DEVICE }],
     [
       "device status request",
       MiSuenoDeviceStatusRequestSchema,
@@ -105,6 +107,8 @@ describe("Mi Sueño contracts: invalid fixtures are refused", () => {
     ["config off", MiSuenoConfigResponseSchema, { enabled: false }],
     ["config extra field", MiSuenoConfigResponseSchema, { enabled: true, ids: [] }],
     ["state negative", MiSuenoStateResponseSchema, { deviceHighWater: -1 }],
+    ["state query v7 device", MiSuenoStateQuerySchema, { deviceId: USER_A }],
+    ["state query extra field", MiSuenoStateQuerySchema, { deviceId: DEVICE, kind: "x" }],
     ["state fraction", MiSuenoStateResponseSchema, { deviceHighWater: 1.5 }],
     ["status other value", MiSuenoDeviceStatusResponseSchema, { status: "deleted" }],
     ["status extra field", MiSuenoDeviceStatusResponseSchema, { status: "known", userId: USER_A }],
