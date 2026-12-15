@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { UUIDv7 } from "../uuid.js";
 import { ConsentCheckRequestSchema, ConsentCheckResponseSchema } from "./consent-check.js";
-import { CONSENT_PURPOSE_KEYS, ConsentPurposeKeySchema } from "./consent-purpose.js";
+import {
+  ACCOUNT_CONSENT_PURPOSE_KEYS,
+  CONSENT_PURPOSE_KEYS,
+  ConsentPurposeKeySchema,
+  REQUIRED_CONSENT_PURPOSE_KEYS,
+} from "./consent-purpose.js";
 import {
   ConsentCreateRequestSchema,
   ConsentReceiptSchema,
@@ -24,6 +29,51 @@ describe("ConsentPurposeKeySchema", () => {
 
   it("rejects an unknown purpose key", () => {
     expect(ConsentPurposeKeySchema.safeParse("newsletter").success).toBe(false);
+  });
+});
+
+describe("wellness_data_processing (Mi Sueño, ADR 0035 §2)", () => {
+  const BEFORE_MI_SUENO = [
+    "terms_acceptance",
+    "privacy_policy_acknowledgement",
+    "health_data_processing",
+    "professional_sharing",
+    "marketing",
+    "research_participation",
+  ];
+
+  it("is appended last; the six earlier keys keep their order (the database ENUM order)", () => {
+    expect(CONSENT_PURPOSE_KEYS).toEqual([...BEFORE_MI_SUENO, "wellness_data_processing"]);
+  });
+
+  it("is its own purpose, separate from health_data_processing", () => {
+    expect(ConsentPurposeKeySchema.parse("wellness_data_processing")).toBe(
+      "wellness_data_processing",
+    );
+    expect(ConsentPurposeKeySchema.parse("health_data_processing")).toBe("health_data_processing");
+    expect(new Set(CONSENT_PURPOSE_KEYS).size).toBe(CONSENT_PURPOSE_KEYS.length);
+  });
+
+  it("is not required, and the required purposes are exactly the three they were", () => {
+    expect(REQUIRED_CONSENT_PURPOSE_KEYS.has("wellness_data_processing")).toBe(false);
+    expect([...REQUIRED_CONSENT_PURPOSE_KEYS].sort()).toEqual([
+      "health_data_processing",
+      "privacy_policy_acknowledgement",
+      "terms_acceptance",
+    ]);
+  });
+
+  it("is not listed on the account consent screens, which list exactly the six earlier purposes", () => {
+    expect(ACCOUNT_CONSENT_PURPOSE_KEYS).toEqual(BEFORE_MI_SUENO);
+  });
+
+  it("can be asked about through the consent check", () => {
+    expect(
+      ConsentCheckRequestSchema.safeParse({
+        userId: UUIDv7(),
+        purposeKey: "wellness_data_processing",
+      }).success,
+    ).toBe(true);
   });
 });
 

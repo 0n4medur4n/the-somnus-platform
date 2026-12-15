@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import {
-  CONSENT_PURPOSE_KEYS,
+  ACCOUNT_CONSENT_PURPOSE_KEYS,
   type ConsentCheckRequest,
   type ConsentCheckResponse,
   type ConsentCreateRequest,
@@ -77,7 +77,7 @@ export class ConsentService {
     locale: SupportedLocale = DEFAULT_LOCALE,
   ): Promise<CurrentLegalDocumentsResponse> {
     const documents: CurrentLegalDocumentsResponse["documents"] = [];
-    for (const purposeKey of CONSENT_PURPOSE_KEYS) {
+    for (const purposeKey of ACCOUNT_CONSENT_PURPOSE_KEYS) {
       const document = await this.legalDocuments.findByPurposeKey(purposeKey);
       if (!document) continue;
       const version = await this.legalDocuments.findCurrentVersion(document.id, locale);
@@ -114,7 +114,7 @@ export class ConsentService {
 
   async getStatus(userId: UUIDv7): Promise<ConsentStatusListResponse> {
     const purposes: ConsentStatus[] = [];
-    for (const purposeKey of CONSENT_PURPOSE_KEYS) {
+    for (const purposeKey of ACCOUNT_CONSENT_PURPOSE_KEYS) {
       const receipt = await this.receipts.findLatestForPurpose({ userId, purposeKey });
       if (!receipt) {
         purposes.push({ purposeKey, consented: false, current: false, withdrawn: false });
