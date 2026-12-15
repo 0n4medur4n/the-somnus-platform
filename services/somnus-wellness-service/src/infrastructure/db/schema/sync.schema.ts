@@ -1,14 +1,29 @@
 import {
   bigint,
-  char,
+  customType,
   index,
   mysqlTable,
   primaryKey,
   uniqueIndex,
-  varchar,
 } from "drizzle-orm/mysql-core";
 
-const userId = () => varchar("user_id", { length: 36 }).notNull();
+/**
+ * Identifier and key columns compare byte for byte (utf8mb4_bin), whatever the
+ * database default is: CI's MySQL 8.4 defaults to a case-insensitive
+ * collation, TiDB to a binary one, and the two must behave the same. The
+ * contracts refuse uppercase ids, so one id has exactly one spelling.
+ */
+const BINARY = "CHARACTER SET utf8mb4 COLLATE utf8mb4_bin";
+/** A UUID (user, device, idempotency key), 36 characters. */
+const binaryId = customType<{ data: string; driverData: string }>({
+  dataType: () => `varchar(36) ${BINARY}`,
+});
+/** The device secret's SHA-256, 64 lowercase hex characters. */
+const binaryHash = customType<{ data: string; driverData: string }>({
+  dataType: () => `char(64) ${BINARY}`,
+});
+
+const userId = () => binaryId("user_id").notNull();
 const counter = (name: string) => bigint(name, { mode: "number", unsigned: true }).notNull();
 
 /**
@@ -17,7 +32,7 @@ const counter = (name: string) => bigint(name, { mode: "number", unsigned: true 
  * date; no AUTO_INCREMENT anywhere.
  */
 export const personSequences = mysqlTable("person_sequences", {
-  userId: varchar("user_id", { length: 36 }).primaryKey(),
+  userId: binaryId("user_id").primaryKey(),
   lastPosition: counter("last_position").default(0),
 });
 
@@ -29,9 +44,9 @@ export const personSequences = mysqlTable("person_sequences", {
 export const devices = mysqlTable(
   "devices",
   {
-    deviceId: varchar("device_id", { length: 36 }).primaryKey(),
+    deviceId: binaryId("device_id").primaryKey(),
     userId: userId(),
-    secretHash: char("secret_hash", { length: 64 }).notNull(),
+    secretHash: binaryHash("secret_hash").notNull(),
     maxDeviceSeq: counter("max_device_seq").default(0),
   },
   (table) => [index("devices_user_idx").on(table.userId)],
@@ -45,8 +60,8 @@ export const idempotencyRecords = mysqlTable(
   "idempotency_records",
   {
     userId: userId(),
-    deviceId: varchar("device_id", { length: 36 }).notNull(),
-    idempotencyKey: varchar("idempotency_key", { length: 36 }).notNull(),
+    deviceId: binaryId("device_id").notNull(),
+    idempotencyKey: binaryId("idempotency_key").notNull(),
     deviceSeq: counter("device_seq"),
     position: counter("position"),
   },

@@ -109,6 +109,27 @@ payload or result (ADR 0036 test 6). Every table has `user_id`; the erase reads
 the tables from the Drizzle schema, so a new table is erased without another
 list to keep.
 
+Every id and key column (`user_id`, `device_id`, `idempotency_key`,
+`secret_hash`) is `utf8mb4_bin`: compared byte for byte, the same on CI's MySQL
+8.4 (whose default is case-insensitive) and on TiDB. The contracts accept ids
+only in canonical lowercase and refuse uppercase, and the actor id from the
+edge is refused unless it is lowercase, so one id has one spelling.
+
+### TiDB prerequisites
+
+Before any real use, the owner checks two things with read-only queries in the
+TiDB console (nothing in this repository runs them):
+
+1. The transaction mode is pessimistic: `SELECT @@tidb_txn_mode;` must answer
+   `pessimistic`. The receive order relies on `SELECT … FOR UPDATE` blocking,
+   on READ COMMITTED taking effect, and on duplicate keys failing at the
+   statement, which hold only in pessimistic mode.
+2. The database collation is compatible with the migration:
+   `SELECT default_character_set_name, default_collation_name FROM information_schema.schemata WHERE schema_name = 'somnus_wellness';`
+   must answer `utf8mb4` with a collation TiDB supports (`utf8mb4_bin` is its
+   default). The id and key columns set `utf8mb4_bin` themselves; the other
+   columns are integers.
+
 The service's database user needs, on `somnus_wellness.*` only:
 `SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, DROP, INDEX, REFERENCES`.
 `test/integration/grants.test.ts` mirrors exactly these grants on the loopback

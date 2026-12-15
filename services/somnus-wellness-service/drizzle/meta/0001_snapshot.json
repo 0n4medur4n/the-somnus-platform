@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "27595176-5848-448e-b226-34e1aa99ff66",
+  "id": "bb90bcb7-5f27-4b88-b40a-8f7d3b16a5e0",
   "prevId": "3f3fb58c-f2bf-4385-93c7-91eef1656a65",
   "tables": {
     "devices": {
@@ -9,21 +9,21 @@
       "columns": {
         "device_id": {
           "name": "device_id",
-          "type": "varchar(36)",
+          "type": "varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
         "user_id": {
           "name": "user_id",
-          "type": "varchar(36)",
+          "type": "varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
         "secret_hash": {
           "name": "secret_hash",
-          "type": "char(64)",
+          "type": "char(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
@@ -59,21 +59,21 @@
       "columns": {
         "user_id": {
           "name": "user_id",
-          "type": "varchar(36)",
+          "type": "varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
         "device_id": {
           "name": "device_id",
-          "type": "varchar(36)",
+          "type": "varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
         "idempotency_key": {
           "name": "idempotency_key",
-          "type": "varchar(36)",
+          "type": "varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
@@ -120,7 +120,7 @@
       "columns": {
         "user_id": {
           "name": "user_id",
-          "type": "varchar(36)",
+          "type": "varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false

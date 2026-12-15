@@ -19,9 +19,16 @@ const OTHER = "019f9452-3939-77df-baca-8bb8440f7075";
 const SECRET = `${"A".repeat(42)}_`;
 
 describe("PersonScope", () => {
-  it("is made only from a Somnus user id (UUIDv7), lowercased", () => {
-    expect(personScope(USER.toUpperCase())).toEqual({ userId: USER });
+  it("is made only from a Somnus user id (UUIDv7) in canonical lowercase", () => {
+    expect(personScope(USER)).toEqual({ userId: USER });
     expect(Object.isFrozen(personScope(USER))).toBe(true);
+  });
+
+  it.each([
+    ["all uppercase", USER.toUpperCase()],
+    ["one uppercase letter", USER.replace("baca", "bAca")],
+  ])("refuses %s: never folded to lowercase", (_name, value) => {
+    expect(personScope(value)).toBeNull();
   });
 
   it.each([undefined, "", "not-an-id", crypto.randomUUID(), 42, ["x"]])("refuses %j", (value) => {

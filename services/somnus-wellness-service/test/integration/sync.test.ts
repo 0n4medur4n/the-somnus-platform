@@ -9,6 +9,7 @@ import {
   item,
   newDevice,
   openDatabase,
+  rowsOfPerson,
   state,
   sync,
   userId,
@@ -192,6 +193,28 @@ describe("device authentication", () => {
     expect(response.statusCode).toBe(401);
     expect(response.json()).toMatchObject({ error: { code: "UNAUTHENTICATED" } });
     expect(h.applied.length).toBe(before);
+  });
+
+  it("an actor id in uppercase is not this person: 401, and nothing is stored", async () => {
+    const device = newDevice();
+    const response = await sync(h.app, A.toUpperCase(), device, [item(1)]);
+    expect(response.statusCode).toBe(401);
+    expect(await rowsOfPerson(pool, A.toUpperCase())).toEqual({
+      devices: 0,
+      idempotency_records: 0,
+      person_sequences: 0,
+    });
+    expect((await state(h.app, A, device.deviceId)).json()).toEqual({ deviceHighWater: 0 });
+  });
+
+  it("a device id or key in uppercase is refused before any query: 400", async () => {
+    const device = newDevice();
+    const upper = { ...device, deviceId: device.deviceId.toUpperCase() };
+    expect((await sync(h.app, A, upper, [item(1)])).statusCode).toBe(400);
+    const key = { ...item(1), idempotencyKey: item(1).idempotencyKey.toUpperCase() };
+    expect((await sync(h.app, A, device, [key])).statusCode).toBe(400);
+    expect((await state(h.app, A, device.deviceId.toUpperCase())).statusCode).toBe(400);
+    expect((await state(h.app, A, device.deviceId)).json()).toEqual({ deviceHighWater: 0 });
   });
 
   it("without an actor id there is nobody to act for: 401", async () => {

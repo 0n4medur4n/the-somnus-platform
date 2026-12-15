@@ -10,9 +10,14 @@ declare const PERSON_SCOPE: unique symbol;
  */
 export type PersonScope = Readonly<{ userId: string }> & { readonly [PERSON_SCOPE]: true };
 
-/** A scope for a Somnus user id (UUIDv7), or null for anything else. */
+/**
+ * A scope for a Somnus user id (UUIDv7) in its canonical lowercase form, or
+ * null for anything else. Uppercase is refused, never folded: user_id is
+ * compared byte for byte in the database (binary collation), and identity
+ * issues lowercase ids, so another spelling is not this person.
+ */
 export function personScope(userId: unknown): PersonScope | null {
   const parsed = UUIDv7Schema.safeParse(userId);
-  if (!parsed.success) return null;
-  return Object.freeze({ userId: parsed.data.toLowerCase() }) as PersonScope;
+  if (!parsed.success || parsed.data !== parsed.data.toLowerCase()) return null;
+  return Object.freeze({ userId: parsed.data }) as PersonScope;
 }

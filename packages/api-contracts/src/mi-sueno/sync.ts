@@ -1,5 +1,16 @@
 import { z } from "zod";
-import { UUIDv4Schema } from "../uuid.js";
+
+/**
+ * An id a device makes and the service stores as a key (device id, idempotency
+ * key): a UUIDv4 (ADR 0036 conflict 8) in its canonical lowercase form only.
+ * Uppercase is refused, never folded: the database compares these ids byte for
+ * byte (binary collation), so one id has exactly one spelling everywhere.
+ */
+export const MiSuenoUuidSchema = z
+  .string()
+  .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/, {
+    message: "must be a lowercase UUIDv4",
+  });
 
 /** At most this many outbox items travel in one sync call. */
 export const MI_SUENO_SYNC_MAX_ITEMS = 50;
@@ -29,8 +40,8 @@ export const MiSuenoSyncKindSchema = z
 /** One outbox item (ADR 0036 §2). */
 export const MiSuenoSyncItemSchema = z
   .object({
-    idempotencyKey: UUIDv4Schema,
-    deviceId: UUIDv4Schema,
+    idempotencyKey: MiSuenoUuidSchema,
+    deviceId: MiSuenoUuidSchema,
     deviceSeq: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
     kind: MiSuenoSyncKindSchema,
     payload: z.record(z.string(), z.unknown()),
@@ -45,7 +56,7 @@ export type MiSuenoSyncItem = z.infer<typeof MiSuenoSyncItemSchema>;
  */
 export const MiSuenoSyncRequestSchema = z
   .object({
-    deviceId: UUIDv4Schema,
+    deviceId: MiSuenoUuidSchema,
     deviceSecret: MiSuenoDeviceSecretSchema,
     items: z.array(MiSuenoSyncItemSchema).min(1).max(MI_SUENO_SYNC_MAX_ITEMS),
   })
@@ -96,14 +107,14 @@ export const MiSuenoRefusalCodeSchema = z.enum(MI_SUENO_REFUSAL_CODES);
 export type MiSuenoRefusalCode = z.infer<typeof MiSuenoRefusalCodeSchema>;
 
 const AppliedResultSchema = z
-  .object({ idempotencyKey: UUIDv4Schema, outcome: z.literal("applied") })
+  .object({ idempotencyKey: MiSuenoUuidSchema, outcome: z.literal("applied") })
   .strict();
 const ReplayedResultSchema = z
-  .object({ idempotencyKey: UUIDv4Schema, outcome: z.literal("replayed") })
+  .object({ idempotencyKey: MiSuenoUuidSchema, outcome: z.literal("replayed") })
   .strict();
 const RefusedResultSchema = z
   .object({
-    idempotencyKey: UUIDv4Schema,
+    idempotencyKey: MiSuenoUuidSchema,
     outcome: z.literal("refused"),
     code: MiSuenoRefusalCodeSchema,
   })
