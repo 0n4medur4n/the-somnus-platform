@@ -11,7 +11,7 @@ describe("the migration history", () => {
   it("has a hand-written .down.sql for every migration", () => {
     const files = readdirSync(WELLNESS_MIGRATIONS_DIR);
     const ups = files.filter((f) => f.endsWith(".sql") && !f.endsWith(".down.sql"));
-    expect(ups).toEqual(["0000_init.sql"]);
+    expect(ups).toEqual(["0000_init.sql", "0001_sync_core.sql"]);
     for (const up of ups) expect(files).toContain(up.replace(/\.sql$/, ".down.sql"));
   });
 

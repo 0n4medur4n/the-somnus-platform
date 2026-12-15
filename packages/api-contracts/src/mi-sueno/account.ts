@@ -1,6 +1,5 @@
 import { z } from "zod";
-import { UUIDv4Schema } from "../uuid.js";
-import { MiSuenoDeviceSecretSchema } from "./sync.js";
+import { MiSuenoDeviceSecretSchema, MiSuenoUuidSchema } from "./sync.js";
 
 /**
  * GET /v1/mi-sueno/config. Answered only for an account on the test list
@@ -10,6 +9,13 @@ import { MiSuenoDeviceSecretSchema } from "./sync.js";
  */
 export const MiSuenoConfigResponseSchema = z.object({ enabled: z.literal(true) }).strict();
 export type MiSuenoConfigResponse = z.infer<typeof MiSuenoConfigResponseSchema>;
+
+/**
+ * GET /v1/mi-sueno/state?deviceId=…: the asking device, as a query parameter
+ * (a GET has no body). The answer is read in the asking person's scope only.
+ */
+export const MiSuenoStateQuerySchema = z.object({ deviceId: MiSuenoUuidSchema }).strict();
+export type MiSuenoStateQuery = z.infer<typeof MiSuenoStateQuerySchema>;
 
 /**
  * GET /v1/mi-sueno/state. In B2 it carries only the highest `deviceSeq` the
@@ -30,7 +36,7 @@ export type MiSuenoStateResponse = z.infer<typeof MiSuenoStateResponseSchema>;
  */
 export const MiSuenoDeviceStatusRequestSchema = z
   .object({
-    deviceId: UUIDv4Schema,
+    deviceId: MiSuenoUuidSchema,
     deviceSecret: MiSuenoDeviceSecretSchema,
   })
   .strict();

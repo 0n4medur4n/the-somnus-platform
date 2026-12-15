@@ -25,7 +25,7 @@
             "description": ""
           }
         },
-        "summary": "Readiness probe. Returns 200 when the service can serve traffic.",
+        "summary": "Readiness probe. 200 only when the database answers.",
         "tags": [
           "health"
         ]
@@ -45,6 +45,96 @@
           "version"
         ]
       }
+    },
+    "/internal/v1/mi-sueno/sync": {
+      "post": {
+        "operationId": "MiSuenoController_syncItems",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "The one Mi Sueño write route: items in device order.",
+        "tags": [
+          "mi-sueno"
+        ]
+      }
+    },
+    "/internal/v1/mi-sueno/state": {
+      "get": {
+        "operationId": "MiSuenoController_state",
+        "parameters": [
+          {
+            "name": "deviceId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "The asking device's high-water mark, in the person's scope.",
+        "tags": [
+          "mi-sueno"
+        ]
+      }
+    },
+    "/internal/v1/mi-sueno/erase": {
+      "post": {
+        "operationId": "MiSuenoController_erase",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Erases every Mi Sueño row of the person. Not gated by the test list.",
+        "tags": [
+          "mi-sueno"
+        ]
+      }
+    },
+    "/internal/v1/mi-sueno/devices/status": {
+      "post": {
+        "operationId": "MiSuenoController_deviceStatus",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceStatusRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Anonymous: whether a device still exists (known or unknown).",
+        "tags": [
+          "mi-sueno"
+        ]
+      }
     }
   },
   "info": {
@@ -56,6 +146,89 @@
   "tags": [],
   "servers": [],
   "components": {
-    "schemas": {}
+    "schemas": {
+      "SyncRequestDto": {
+        "type": "object",
+        "properties": {
+          "deviceId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "deviceSecret": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{43}$"
+          },
+          "items": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "idempotencyKey": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "deviceId": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "deviceSeq": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "kind": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+                },
+                "payload": {
+                  "type": "object",
+                  "additionalProperties": {}
+                },
+                "basedOnFlagVersion": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "idempotencyKey",
+                "deviceId",
+                "deviceSeq",
+                "kind",
+                "payload"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "deviceId",
+          "deviceSecret",
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "DeviceStatusRequestDto": {
+        "type": "object",
+        "properties": {
+          "deviceId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "deviceSecret": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{43}$"
+          }
+        },
+        "required": [
+          "deviceId",
+          "deviceSecret"
+        ],
+        "additionalProperties": false
+      }
+    }
   }
 }

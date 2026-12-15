@@ -4,6 +4,7 @@ import {
   MiSuenoDeviceStatusRequestSchema,
   MiSuenoDeviceStatusResponseSchema,
   MiSuenoEraseResponseSchema,
+  MiSuenoStateQuerySchema,
   MiSuenoStateResponseSchema,
 } from "./account.js";
 import {
@@ -15,6 +16,7 @@ import {
   MiSuenoSyncOutcomeSchema,
   MiSuenoSyncRequestSchema,
   MiSuenoSyncResponseSchema,
+  MiSuenoUuidSchema,
 } from "./sync.js";
 import { MiSuenoTestAccountListSchema } from "./test-accounts.js";
 
@@ -28,6 +30,8 @@ export {
   MiSuenoDeviceStatusResponseSchema,
   type MiSuenoEraseResponse,
   MiSuenoEraseResponseSchema,
+  type MiSuenoStateQuery,
+  MiSuenoStateQuerySchema,
   type MiSuenoStateResponse,
   MiSuenoStateResponseSchema,
 } from "./account.js";
@@ -49,6 +53,7 @@ export {
   MiSuenoSyncRequestSchema,
   type MiSuenoSyncResponse,
   MiSuenoSyncResponseSchema,
+  MiSuenoUuidSchema,
 } from "./sync.js";
 export {
   MI_SUENO_TEST_ACCOUNTS_MAX,
@@ -69,6 +74,7 @@ export const MI_SUENO_CONTRACT_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   MiSuenoDeviceStatusResponseSchema,
   MiSuenoEraseResponseSchema,
   MiSuenoRefusalCodeSchema,
+  MiSuenoStateQuerySchema,
   MiSuenoStateResponseSchema,
   MiSuenoSyncItemResultSchema,
   MiSuenoSyncItemSchema,
@@ -77,4 +83,5 @@ export const MI_SUENO_CONTRACT_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   MiSuenoSyncRequestSchema,
   MiSuenoSyncResponseSchema,
   MiSuenoTestAccountListSchema,
+  MiSuenoUuidSchema,
 };

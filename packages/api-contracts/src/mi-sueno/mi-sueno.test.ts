@@ -10,12 +10,14 @@ import {
   MiSuenoDeviceStatusRequestSchema,
   MiSuenoDeviceStatusResponseSchema,
   MiSuenoEraseResponseSchema,
+  MiSuenoStateQuerySchema,
   MiSuenoStateResponseSchema,
   MiSuenoSyncItemResultSchema,
   MiSuenoSyncItemSchema,
   MiSuenoSyncRequestSchema,
   MiSuenoSyncResponseSchema,
   MiSuenoTestAccountListSchema,
+  MiSuenoUuidSchema,
 } from "./index.js";
 
 const DEVICE = "9b2f1c3e-4a5d-4e6f-8a7b-1c2d3e4f5a6b";
@@ -47,6 +49,7 @@ describe("Mi Sueño contracts: valid fixtures round-trip", () => {
   const valid: Array<[string, z.ZodType, unknown]> = [
     ["config", MiSuenoConfigResponseSchema, { enabled: true }],
     ["state", MiSuenoStateResponseSchema, { deviceHighWater: 0 }],
+    ["state query", MiSuenoStateQuerySchema, { deviceId: DEVICE }],
     [
       "device status request",
       MiSuenoDeviceStatusRequestSchema,
@@ -105,6 +108,8 @@ describe("Mi Sueño contracts: invalid fixtures are refused", () => {
     ["config off", MiSuenoConfigResponseSchema, { enabled: false }],
     ["config extra field", MiSuenoConfigResponseSchema, { enabled: true, ids: [] }],
     ["state negative", MiSuenoStateResponseSchema, { deviceHighWater: -1 }],
+    ["state query v7 device", MiSuenoStateQuerySchema, { deviceId: USER_A }],
+    ["state query extra field", MiSuenoStateQuerySchema, { deviceId: DEVICE, kind: "x" }],
     ["state fraction", MiSuenoStateResponseSchema, { deviceHighWater: 1.5 }],
     ["status other value", MiSuenoDeviceStatusResponseSchema, { status: "deleted" }],
     ["status extra field", MiSuenoDeviceStatusResponseSchema, { status: "known", userId: USER_A }],
@@ -223,6 +228,36 @@ describe("Mi Sueño idempotency keys and device ids carry no time (UUIDv4 only)"
       MiSuenoSyncItemResultSchema.safeParse({ idempotencyKey: UUIDv7(), outcome: "applied" })
         .success,
     ).toBe(false);
+  });
+});
+
+describe("Mi Sueño ids are canonical lowercase: uppercase is refused, not folded", () => {
+  const UPPER = DEVICE.toUpperCase();
+
+  it("the schema takes a lowercase UUIDv4 and returns it unchanged", () => {
+    expect(MiSuenoUuidSchema.parse(DEVICE)).toBe(DEVICE);
+  });
+
+  it.each([
+    ["all uppercase", UPPER],
+    ["one uppercase letter", DEVICE.replace("b", "B")],
+  ])("refuses %s", (_name, value) => {
+    expect(MiSuenoUuidSchema.safeParse(value).success).toBe(false);
+  });
+
+  it("refuses an uppercase device id or key wherever the sync carries one", () => {
+    const cases: Array<[z.ZodType, unknown]> = [
+      [MiSuenoSyncItemSchema, item(1, { deviceId: UPPER })],
+      [MiSuenoSyncItemSchema, item(1, { idempotencyKey: OTHER_DEVICE.toUpperCase() })],
+      [
+        MiSuenoSyncRequestSchema,
+        { deviceId: UPPER, deviceSecret: SECRET, items: [item(1, { deviceId: UPPER })] },
+      ],
+      [MiSuenoStateQuerySchema, { deviceId: UPPER }],
+      [MiSuenoDeviceStatusRequestSchema, { deviceId: UPPER, deviceSecret: SECRET }],
+      [MiSuenoSyncItemResultSchema, { idempotencyKey: UPPER, outcome: "applied" }],
+    ];
+    for (const [schema, value] of cases) expect(schema.safeParse(value).success).toBe(false);
   });
 });
 

@@ -101,7 +101,7 @@ Internet
 | [`morpheo-service`](./services/morpheo-service) | The clinical engine: the interview, the rules, the orientation categories and the versioned clinical artifacts |
 | [`somnus-report-service`](./services/somnus-report-service) | HTML and PDF reports, controlled wording, the clinical source library and its search |
 | [`somnus-worker`](./services/somnus-worker) | Email, audit, scheduled jobs (such as automatic deletion) and the team's Drive |
-| [`somnus-wellness-service`](./services/somnus-wellness-service) | Mi Sueño (ADR 0034): its own database, reached only through the edge, no AI. Empty for now: health and version only |
+| [`somnus-wellness-service`](./services/somnus-wellness-service) | Mi Sueño (ADR 0034): its own database, reached only through the edge, no AI. Sync core (receive order, device check, erase); no write kind yet |
 
 Shared code lives in [`packages/`](./packages): contracts (Zod), errors,
 configuration, observability, internationalisation, the design system and the

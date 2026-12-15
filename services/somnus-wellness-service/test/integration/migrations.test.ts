@@ -13,9 +13,11 @@ import {
 } from "../../src/infrastructure/db/wellness-db.client.js";
 
 /**
- * The initial migration against a real MySQL 8.4 on loopback (build plan §19):
- * it creates no table, it is recorded once, and it reverses to an empty
- * database, every time.
+ * The migrations against a real MySQL 8.4 on loopback (build plan §19): up
+ * creates exactly the sync core tables (0000 creates none, 0001 the three of
+ * ADR 0036), each migration is recorded once, and down reverses to an empty
+ * database, every time. Other files leave the schema migrated, so this one
+ * starts from down.
  */
 let pool: Pool;
 let db: WellnessDb;
@@ -32,9 +34,13 @@ async function appliedMigrations(): Promise<number> {
   return Number((rows as unknown as Array<{ n: number }>)[0]?.n);
 }
 
-beforeAll(() => {
+const MIGRATED = [DRIZZLE_MIGRATIONS_TABLE, "devices", "idempotency_records", "person_sequences"];
+const MIGRATIONS = 2;
+
+beforeAll(async () => {
   pool = createWellnessPool(loadWellnessConfig(process.env));
   db = createWellnessDb(pool);
+  await runWellnessMigrationsDown(pool);
 });
 
 afterAll(async () => {
@@ -47,15 +53,19 @@ describe("somnus_wellness migrations", () => {
     expect((rows as unknown as Array<{ name: string }>)[0]?.name).toBe(WELLNESS_DATABASE);
   });
 
-  it("up creates no table: only the migration journal, with one entry", async () => {
+  it("starts from an empty database", async () => {
+    expect(await tables()).toEqual([]);
+  });
+
+  it("up creates the journal and the three sync core tables, one entry per migration", async () => {
     await runWellnessMigrationsUp(db);
-    expect(await tables()).toEqual([DRIZZLE_MIGRATIONS_TABLE]);
-    expect(await appliedMigrations()).toBe(1);
+    expect(await tables()).toEqual(MIGRATED);
+    expect(await appliedMigrations()).toBe(MIGRATIONS);
   });
 
   it("up again is a no-op", async () => {
     await runWellnessMigrationsUp(db);
-    expect(await appliedMigrations()).toBe(1);
+    expect(await appliedMigrations()).toBe(MIGRATIONS);
   });
 
   it("down leaves the database empty", async () => {
@@ -65,8 +75,8 @@ describe("somnus_wellness migrations", () => {
 
   it("down then up returns to the same state (reversible)", async () => {
     await runWellnessMigrationsUp(db);
-    expect(await tables()).toEqual([DRIZZLE_MIGRATIONS_TABLE]);
-    expect(await appliedMigrations()).toBe(1);
+    expect(await tables()).toEqual(MIGRATED);
+    expect(await appliedMigrations()).toBe(MIGRATIONS);
     await runWellnessMigrationsDown(pool);
     expect(await tables()).toEqual([]);
   });

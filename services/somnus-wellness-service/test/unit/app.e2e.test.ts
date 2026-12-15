@@ -2,10 +2,11 @@ import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fa
 import { Test } from "@nestjs/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../../src/app.module.js";
+import { DB_HEALTH } from "../../src/infrastructure/db/wellness-db.module.js";
 
 const MARKER = "dsn-password-marker";
 
-describe("the empty wellness service (e2e, no database)", () => {
+describe("the wellness service shell (e2e, no database)", () => {
   let app: NestFastifyApplication;
   const previous = process.env["WELLNESS_DATABASE_URL"];
 
@@ -13,7 +14,12 @@ describe("the empty wellness service (e2e, no database)", () => {
     // A DSN with a recognisable password is in the environment while the app
     // runs: no response may ever contain it.
     process.env["WELLNESS_DATABASE_URL"] = `mysql://u:${MARKER}@127.0.0.1:3306/somnus_wellness`;
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    // No database here: readiness is answered by a stub that succeeds. The real
+    // database check runs in the integration suite.
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(DB_HEALTH)
+      .useValue({ ping: async () => undefined })
+      .compile();
     app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
     await app.init();
     await app.getHttpAdapter().getInstance().ready();
@@ -72,5 +78,30 @@ describe("the empty wellness service (e2e, no database)", () => {
     expect(response.statusCode).toBe(404);
     expect(response.json()).toMatchObject({ error: { code: "NOT_FOUND" } });
     expect(response.body).not.toContain(MARKER);
+  });
+});
+
+describe("readiness depends on the database", () => {
+  it("GET /health/ready answers 503 UPSTREAM_UNAVAILABLE when the database does not answer", async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(DB_HEALTH)
+      .useValue({
+        ping: async () => {
+          throw new Error("connect ECONNREFUSED 10.1.2.3:4000 somnus_wellness");
+        },
+      })
+      .compile();
+    const app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
+    await app.init();
+    await app.getHttpAdapter().getInstance().ready();
+    try {
+      const response = await app.inject({ method: "GET", url: "/health/ready" });
+      expect(response.statusCode).toBe(503);
+      expect(response.json()).toMatchObject({ error: { code: "UPSTREAM_UNAVAILABLE" } });
+      expect(response.body).not.toContain("10.1.2.3");
+      expect(response.body).not.toContain("somnus_wellness");
+    } finally {
+      await app.close();
+    }
   });
 });
