@@ -25,7 +25,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       reporter: ["text", "json-summary"],
-      include: ["src/infrastructure/db/**/*.ts"],
+      include: ["src/infrastructure/db/**/*.ts", "src/modules/mi-sueno/**/*.ts"],
       thresholds: {
         lines: 80,
         functions: 80,
