@@ -1300,7 +1300,8 @@
               "health_data_processing",
               "professional_sharing",
               "marketing",
-              "research_participation"
+              "research_participation",
+              "wellness_data_processing"
             ]
           },
           "organizationId": {
@@ -1356,7 +1357,8 @@
               "health_data_processing",
               "professional_sharing",
               "marketing",
-              "research_participation"
+              "research_participation",
+              "wellness_data_processing"
             ]
           }
         },
@@ -1424,6 +1426,7 @@
               "admin_audit_export",
               "admin_consent_read",
               "admin_break_glass",
+              "admin_morpheo_case_read",
               "admin_system_health",
               "admin_corpus_manage",
               "admin_drive"
