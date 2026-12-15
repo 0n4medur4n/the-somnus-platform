@@ -10,6 +10,9 @@ export const consentPurposeKeys = [
   "professional_sharing",
   "marketing",
   "research_participation",
+  // Appended last by consent migration 0007 (ADR 0035 §2): an ENUM value
+  // appended at the end leaves every stored row as it was.
+  "wellness_data_processing",
 ] as const;
 
 /** Reference/catalog table, seeded once via migration -- same pattern as identity's `roles` table. */
