@@ -5859,7 +5859,8 @@
               "health_data_processing",
               "professional_sharing",
               "marketing",
-              "research_participation"
+              "research_participation",
+              "wellness_data_processing"
             ]
           },
           "organizationId": {

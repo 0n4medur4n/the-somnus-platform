@@ -5,6 +5,7 @@ export {
   ConsentCheckResponseSchema,
 } from "./consent-check.js";
 export {
+  ACCOUNT_CONSENT_PURPOSE_KEYS,
   CONSENT_PURPOSE_KEYS,
   type ConsentPurposeKey,
   ConsentPurposeKeySchema,
