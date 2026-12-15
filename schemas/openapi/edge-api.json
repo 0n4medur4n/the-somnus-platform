@@ -2597,6 +2597,36 @@
         ]
       }
     },
+    "/v1/passkeys/registration/options": {
+      "post": {
+        "operationId": "PasskeyController_options",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Options for registering the caller's first console passkey.",
+        "tags": [
+          "passkeys"
+        ]
+      }
+    },
+    "/v1/passkeys/registration": {
+      "post": {
+        "operationId": "PasskeyController_verify",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Store the caller's first console passkey. It stays pending until a sign-in.",
+        "tags": [
+          "passkeys"
+        ]
+      }
+    },
     "/v1/assessments/mine": {
       "get": {
         "operationId": "AssessmentsController_mine",
