@@ -12,8 +12,8 @@ import { createOpenApiDocument } from "../../src/openapi.js";
  * loads the committed schemas/openapi/wellness-service.json and proves that
  *
  * 1. it is exactly what the app generates now (no stale or hand-edited file);
- * 2. the service exposes health and version only: no business route, no
- *    internal route, and nothing but GET (B2 PR 2 is the empty service).
+ * 2. the route table is exactly health, version and the four internal Mi
+ *    Sueño routes, with one write route and no public, admin or Nox route.
  */
 const OPENAPI_PATH = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -50,19 +50,35 @@ describe("schemas/openapi/wellness-service.json", () => {
     expect(committed.openapi).toMatch(/^3\./);
   });
 
-  it("documents health and version, and nothing else", () => {
-    expect(Object.keys(committed.paths).sort()).toEqual([
-      "/health/live",
-      "/health/ready",
-      "/version",
+  it("documents exactly these routes", () => {
+    const routes = Object.entries(committed.paths)
+      .flatMap(([path, operations]) =>
+        Object.keys(operations).map((m) => `${m.toUpperCase()} ${path}`),
+      )
+      .sort();
+    expect(routes).toEqual([
+      "GET /health/live",
+      "GET /health/ready",
+      "GET /internal/v1/mi-sueno/state",
+      "GET /version",
+      "POST /internal/v1/mi-sueno/devices/status",
+      "POST /internal/v1/mi-sueno/erase",
+      "POST /internal/v1/mi-sueno/sync",
     ]);
-    for (const [path, operations] of Object.entries(committed.paths)) {
-      expect(Object.keys(operations), path).toEqual(["get"]);
+  });
+
+  it("has exactly one write route, and no route names a kind (ADR 0036 §2, test 5)", () => {
+    const takesItems = Object.entries(committed.paths).filter(([, operations]) =>
+      JSON.stringify(operations).includes("SyncRequestDto"),
+    );
+    expect(takesItems.map(([path]) => path)).toEqual(["/internal/v1/mi-sueno/sync"]);
+    for (const path of Object.keys(committed.paths)) {
+      expect(path).not.toMatch(/diary|flag|habit|routine|note|reto|kind/i);
     }
   });
 
-  it("has no Mi Sueño or internal route yet", () => {
+  it("has no public, admin or Nox route (ADR 0034 §2, ADR 0035 test 17)", () => {
     const paths = Object.keys(committed.paths);
-    expect(paths.filter((p) => p.startsWith("/v1") || p.startsWith("/internal"))).toEqual([]);
+    expect(paths.filter((p) => /admin|nox|^\/v1\//i.test(p))).toEqual([]);
   });
 });

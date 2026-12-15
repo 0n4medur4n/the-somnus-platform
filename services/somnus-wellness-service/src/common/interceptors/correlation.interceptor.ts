@@ -17,7 +17,7 @@ const VALID_CORRELATION_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /**
  * Validates the incoming x-correlation-id, falls back to a fresh one when it is
  * missing or malformed, sets it on the request and the response, and binds a
- * child logger per request. Logs method and path only, never a body.
+ * child logger per request. Logs method and path only: never a body or a query.
  */
 @Injectable()
 export class CorrelationInterceptor implements NestInterceptor {
@@ -42,10 +42,12 @@ export class CorrelationInterceptor implements NestInterceptor {
     void res.header(CORRELATION_ID_HEADER, correlationId);
     req.somnusLog = this.baseLogger.withCorrelationId(correlationId);
 
+    // The path only: a query string can carry an identifier (?deviceId=...).
+    const path = req.url.split("?")[0];
     return next.handle().pipe(
       tap({
-        next: () => req.somnusLog?.debug("request handled", { method: req.method, url: req.url }),
-        error: () => req.somnusLog?.debug("request errored", { method: req.method, url: req.url }),
+        next: () => req.somnusLog?.debug("request handled", { method: req.method, path }),
+        error: () => req.somnusLog?.debug("request errored", { method: req.method, path }),
       }),
     );
   }
