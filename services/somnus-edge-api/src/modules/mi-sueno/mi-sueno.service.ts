@@ -1,5 +1,8 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
+  type MiSuenoDeviceStatusRequest,
+  type MiSuenoDeviceStatusResponse,
+  MiSuenoDeviceStatusResponseSchema,
   type MiSuenoStateResponse,
   MiSuenoStateResponseSchema,
   type MiSuenoSyncRequest,
@@ -85,6 +88,27 @@ export class MiSuenoProxyService {
       }),
     );
     return this.parse(MiSuenoSyncResponseSchema, body, correlationId);
+  }
+
+  /**
+   * The anonymous device check (ADR 0035 §6; the third exception to ADR 0034
+   * §4, approved on PR 3). No person is named: there is no session, so no
+   * `x-somnus-actor-id` is sent, and nothing of the client's headers is
+   * forwarded. The answer is only `known` or `unknown`.
+   */
+  async deviceStatus(
+    request: MiSuenoDeviceStatusRequest,
+    correlationId: string,
+  ): Promise<MiSuenoDeviceStatusResponse> {
+    const client = this.client(correlationId);
+    const body = await this.call(correlationId, () =>
+      client.post("/internal/v1/mi-sueno/devices/status", {
+        correlationId,
+        body: request,
+        timeoutMs: this.timeoutMs,
+      }),
+    );
+    return this.parse(MiSuenoDeviceStatusResponseSchema, body, correlationId);
   }
 
   /** Behind the gates the client always exists; this fails closed if it ever does not. */
