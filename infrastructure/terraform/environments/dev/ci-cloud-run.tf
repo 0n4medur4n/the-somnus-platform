@@ -49,7 +49,8 @@ resource "google_artifact_registry_repository_iam_member" "ci_run_deployer" {
 # roles/run.developer on each service, not on the project. It can publish a
 # revision of these five services only. It can still point that revision at
 # any image the account can read (the somnus repository, or a public image).
-# Nothing here limits the tag to one produced by deploy.yml.
+# Nothing here limits the tag to one produced by deploy.yml. The sixth service,
+# somnus-wellness-service, gets the same two grants in mi-sueno.tf.
 resource "google_cloud_run_v2_service_iam_member" "ci_run_deployer" {
   for_each = toset([
     "somnus-edge-api",
