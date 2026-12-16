@@ -9,6 +9,7 @@ import { CORRELATION_LOGGER } from "../../src/common/interceptors/correlation.in
 import { loadEdgeConfig } from "../../src/config/edge-config.js";
 import { ACTOR_ID_HEADER } from "../../src/infrastructure/internal-clients/headers.js";
 import { IDENTITY_CLIENT } from "../../src/infrastructure/internal-clients/internal-clients.module.js";
+import { NON_CANONICAL_ACTOR_LOG } from "../../src/modules/mi-sueno/mi-sueno.gates.js";
 import { WELLNESS_CLIENT } from "../../src/modules/mi-sueno/mi-sueno.service.js";
 import {
   MI_SUENO_LOGGER,
@@ -410,6 +411,40 @@ describe("Mi Sueño edge module (ADR 0034 §2 and §8, ADR 0035 §2; B2 PR 5)", 
       consented.add(LISTED_UPPER_SOURCE);
       await expectSameAsUnknownRoute(server, person);
       expect(wellness.requests).toHaveLength(0);
+    });
+
+    it.each([
+      ["in uppercase", LISTED_UPPER_SOURCE.toUpperCase()],
+      ["in mixed case", "019b2c4e-0000-7000-8000-0000000000Ad"],
+    ])(
+      "an id that is %s writes exactly one error line per request, naming no id or person",
+      async (_name, id) => {
+        const person = await signIn(server, "noncanonical@example.com", id);
+        consented.add(id);
+        booted.logs.length = 0;
+        const res = await state(server, person);
+        expect(res.statusCode).toBe(404);
+
+        const errors = booted.logs.filter((line) => JSON.parse(line).level === "error");
+        expect(errors).toHaveLength(1);
+        const line = JSON.parse(errors[0] ?? "{}") as Record<string, unknown>;
+        expect(line["message"]).toBe(NON_CANONICAL_ACTOR_LOG);
+        expect(line["data"]).toBeUndefined();
+        for (const raw of booted.logs) {
+          expect(raw).not.toContain(id);
+          expect(raw.toLowerCase()).not.toContain(id.toLowerCase());
+          expect(raw).not.toContain("noncanonical@example.com");
+        }
+        expect(wellness.requests).toHaveLength(0);
+      },
+    );
+
+    it("an unlisted account is the normal case and writes no error line", async () => {
+      const person = await signIn(server, "unlisted-quiet@example.com", NOT_LISTED);
+      booted.logs.length = 0;
+      expect((await state(server, person)).statusCode).toBe(404);
+      expect(booted.logs.filter((line) => JSON.parse(line).level === "error")).toHaveLength(0);
+      for (const raw of booted.logs) expect(raw).not.toContain(NOT_LISTED);
     });
 
     it("listed without consent: 412 CONSENT_REQUIRED on every route, wellness never called", async () => {

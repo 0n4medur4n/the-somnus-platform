@@ -254,7 +254,9 @@ Every route runs the same gates, in this order:
 2. No session: 401.
 3. The person is the Somnus user id the session resolves to through identity.
    An id that is not a lowercase UUIDv7, or is not listed: 404, and wellness is
-   never called.
+   never called. The first case also writes one error line that holds no id or
+   person, so a listed tester who gets 404 can be diagnosed; the second, the
+   normal case for everyone else, logs nothing.
 4. `wellness_data_processing` not granted (identity's consent check, on every
    request): 412 `CONSENT_REQUIRED`.
 
