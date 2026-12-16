@@ -44,6 +44,9 @@ export default defineConfig({
         // The admin console gate: the guard and the audit interceptor are the
         // security core of Addendum A Checkpoint 15.1.
         "src/modules/admin/**/*.ts",
+        // Mi Sueño (ADR 0034/0035): the test-list and consent gates, and the
+        // wellness proxy behind them.
+        "src/modules/mi-sueno/**/*.ts",
         "src/infrastructure/internal-clients/**/*.ts",
         "src/common/composition.util.ts",
       ],
@@ -66,6 +69,7 @@ export default defineConfig({
         "src/modules/consent/**": { lines: 85, functions: 85, statements: 85, branches: 70 },
         "src/modules/registration/**": { lines: 85, functions: 85, statements: 85, branches: 70 },
         "src/modules/organizations/**": { lines: 85, functions: 85, statements: 85, branches: 70 },
+        "src/modules/mi-sueno/**": { lines: 85, functions: 85, statements: 85, branches: 70 },
         "src/infrastructure/internal-clients/**": {
           lines: 80,
           functions: 80,

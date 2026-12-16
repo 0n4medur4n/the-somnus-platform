@@ -2597,6 +2597,36 @@
         ]
       }
     },
+    "/v1/passkeys/registration/options": {
+      "post": {
+        "operationId": "PasskeyController_options",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Options for registering the caller's first console passkey.",
+        "tags": [
+          "passkeys"
+        ]
+      }
+    },
+    "/v1/passkeys/registration": {
+      "post": {
+        "operationId": "PasskeyController_verify",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Store the caller's first console passkey. It stays pending until a sign-in.",
+        "tags": [
+          "passkeys"
+        ]
+      }
+    },
     "/v1/assessments/mine": {
       "get": {
         "operationId": "AssessmentsController_mine",
@@ -2780,6 +2810,71 @@
         "summary": "The immutable snapshot frozen at claim (authenticated).",
         "tags": [
           "assessments"
+        ]
+      }
+    },
+    "/v1/mi-sueno/config": {
+      "get": {
+        "operationId": "MiSuenoController_config",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Answers only when Mi Sueño is on for the signed-in person.",
+        "tags": [
+          "mi-sueno"
+        ]
+      }
+    },
+    "/v1/mi-sueno/state": {
+      "get": {
+        "operationId": "MiSuenoController_state",
+        "parameters": [
+          {
+            "name": "deviceId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "The asking device's high-water mark, for the signed-in person.",
+        "tags": [
+          "mi-sueno"
+        ]
+      }
+    },
+    "/v1/mi-sueno/sync": {
+      "post": {
+        "operationId": "MiSuenoController_sync",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MiSuenoSyncRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "The one Mi Sueño write route: a device's items, in device order.",
+        "tags": [
+          "mi-sueno"
         ]
       }
     },
@@ -7351,6 +7446,70 @@
         },
         "required": [
           "token"
+        ],
+        "additionalProperties": false
+      },
+      "MiSuenoSyncRequestDto": {
+        "type": "object",
+        "properties": {
+          "deviceId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "deviceSecret": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{43}$"
+          },
+          "items": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "idempotencyKey": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "deviceId": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "deviceSeq": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "kind": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+                },
+                "payload": {
+                  "type": "object",
+                  "additionalProperties": {}
+                },
+                "basedOnFlagVersion": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "idempotencyKey",
+                "deviceId",
+                "deviceSeq",
+                "kind",
+                "payload"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "deviceId",
+          "deviceSecret",
+          "items"
         ],
         "additionalProperties": false
       },

@@ -35,6 +35,9 @@ non-root Dockerfile).
 | GET | `/v1/consents/current` | Actor's consent standing, proxied from consent (8.2). |
 | POST | `/v1/consents` | Record consent, proxied from consent (8.2). |
 | POST | `/v1/consents/:id/withdraw` | Withdraw consent, proxied from consent (8.2). |
+| GET | `/v1/mi-sueno/config` | Mi Sueño: `{ "enabled": true }` for a listed, consenting person; otherwise the gates' answer. No wellness call. |
+| GET | `/v1/mi-sueno/state?deviceId=` | Mi Sueño: the device's high-water mark, proxied from wellness. |
+| POST | `/v1/mi-sueno/sync` | Mi Sueño: the one write route, proxied from wellness (ADR 0036). CSRF-protected. |
 
 ## Composition (build plan §20 Checkpoint 8.2)
 
@@ -169,6 +172,9 @@ startup:
 | `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_MS` | `100` / `60000` | Global, keyed by client IP; `/health/live` counts too. Nothing in terraform, the deploy workflows or compose overrides these, so the defaults **are** the deployed limit. The Playwright stack raises `RATE_LIMIT_MAX` for itself (`scripts/e2e-stack.mjs`) because the whole suite shares one IP; `tests/e2e-rate-limit.test.ts` fails if that harness value ever stops diverging from this default. |
 | `BODY_LIMIT_BYTES` | `65536` | |
 | `PROFILE_PHOTOS_BUCKET` | (unset) | Private bucket for profile photos (ADR 0018). Unset: in memory locally; a production process refuses uploads. |
+| `WELLNESS_BASE_URL` | (unset) | Mi Sueño (ADR 0034): the wellness service URL; `https` outside development and test. Unset, empty or invalid: Mi Sueño is off. |
+| `WELLNESS_AUDIENCE` | (unset) | Mi Sueño: the OIDC audience for wellness. Unset or empty: off. |
+| `MI_SUENO_TEST_ACCOUNTS` | (unset) | Mi Sueño: comma-separated lowercase UUIDv7 Somnus user ids (ADR 0034 §8). Unset, empty or `off`: off. Malformed: off, and one error line that names the variable, never its value. |
 | `GEOIP_DB_PATH` | `/app/geoip/dbip-city-lite.mmdb` | The IP-to-place database for the emergency numbers (ADR 0033), built into the image. Missing or unreadable: every interview is placed as `--` (112), with one warning; never an error. |
 
 ## Tests
@@ -233,6 +239,44 @@ When an interview starts, `PlaceResolver` reads the client IP (Fastify
 name), `FR` (any other country), or `--` (not placed). The IP is never sent,
 logged or stored. The database loads on the first interview of an instance, not
 at boot.
+
+### Mi Sueño (ADR 0034, 0035, 0036)
+
+`src/modules/mi-sueno` proxies three routes to the private wellness service and
+adds no logic of its own. The three Mi Sueño variables are read outside
+`EdgeConfigSchema` on purpose: a bad value turns Mi Sueño off, it never stops
+the edge. Mi Sueño is on only when the URL, the audience and a non-empty list
+are all valid.
+
+Every route runs the same gates, in this order:
+
+1. Mi Sueño off: 404, the same answer as a route that does not exist.
+2. No session: 401.
+3. The person is the Somnus user id the session resolves to through identity.
+   An id that is not a lowercase UUIDv7, or is not listed: 404, and wellness is
+   never called. The first case also writes one error line that holds no id or
+   person, so a listed tester who gets 404 can be diagnosed; the second, the
+   normal case for everyone else, logs nothing.
+4. `wellness_data_processing` not granted (identity's consent check, on every
+   request): 412 `CONSENT_REQUIRED`.
+
+Only then does the edge call wellness. It sends an OIDC token for
+`WELLNESS_AUDIENCE` and `x-somnus-actor-id` from step 3, and nothing the client
+sent. Wellness errors are mapped like this:
+
+| Wellness answers | The client gets |
+|---|---|
+| 400 | 400 `VALIDATION_FAILED` |
+| 404 | 404 `NOT_FOUND` |
+| 401 | 502 `UPSTREAM_UNAVAILABLE` (the edge's fault, never a sign-out) |
+| 5xx, timeout, or a body outside the contract | 502 `UPSTREAM_UNAVAILABLE` |
+
+No wellness message or detail is ever passed on. Each request logs one line,
+`mi-sueno request`, with the route, the status, the latency and the request id,
+and nothing else. The request debug line drops the query string of these routes.
+The global rate limit applies without its headers, so the gates' 404 is exactly
+the 404 of an unknown route. The module and the Morpheo side of
+the edge do not import each other (`test/unit/mi-sueno-d1-wall.arch.test.ts`).
 
 ## Build plan
 
