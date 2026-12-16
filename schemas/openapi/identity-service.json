@@ -1181,6 +1181,66 @@
         ]
       }
     },
+    "/internal/v1/passkeys/registration/options": {
+      "post": {
+        "operationId": "PasskeyCeremonyController_options",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Registration options for this actor's first console passkey.",
+        "tags": [
+          "passkeys"
+        ]
+      }
+    },
+    "/internal/v1/passkeys/authentication/options": {
+      "post": {
+        "operationId": "PasskeyCeremonyController_authenticationOptions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Discoverable authentication options. No account is named and none is listed.",
+        "tags": [
+          "passkeys"
+        ]
+      }
+    },
+    "/internal/v1/passkeys/authentication": {
+      "post": {
+        "operationId": "PasskeyCeremonyController_authenticate",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Verify a passkey assertion and return the account it proved.",
+        "tags": [
+          "passkeys"
+        ]
+      }
+    },
+    "/internal/v1/passkeys/registration": {
+      "post": {
+        "operationId": "PasskeyCeremonyController_verify",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Verify this actor's first console passkey registration.",
+        "tags": [
+          "passkeys"
+        ]
+      }
+    },
     "/v1/me/professional/verification-cases": {
       "post": {
         "operationId": "VerificationCasesController_open",
