@@ -166,6 +166,10 @@ describe("edge route table: the public surface is a closed, reviewed list", () =
         // Asking for a sign-in link by email: before any session, rate-limited
         // per IP and per address, the same answer whether or not an account exists.
         "POST /v1/auth/email-link",
+        // Mi Sueño: a device whose session ended asks whether it still exists
+        // (ADR 0035 §6). Names no person, answers known or unknown, 404 while
+        // Mi Sueño is off, 30 per 10 minutes per IP.
+        "POST /v1/mi-sueno/device-status",
       ].sort(),
     );
   });

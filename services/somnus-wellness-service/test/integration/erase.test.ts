@@ -122,6 +122,31 @@ describe("deletion complete (ADR 0035 §6, test 9)", () => {
     expect(response.json()).toEqual({ erased: true });
   });
 
+  it("a listed person with no row at all (never synced, no device, no person_sequences row) erases with 200, twice in a row", async () => {
+    // B2 PR 6: the edge erases every listed account in its deletion and turns
+    // anything but a success into 502, stopping the deletion. A tester who
+    // never opened Mi Sueño must still be deletable, and a retried deletion
+    // must not fail on the second erase.
+    const neverUsed = userId();
+    const listed = await buildApp({ testAccounts: neverUsed, kinds: ["test.probe"] });
+    try {
+      const before = await rowsOfPerson(pool, neverUsed);
+      expect(Object.keys(before)).toContain("person_sequences");
+      expect(Object.keys(before)).toContain("devices");
+      for (const [table, n] of Object.entries(before)) expect(n, table).toBe(0);
+
+      for (const attempt of ["first", "second"]) {
+        const response = await erase(listed.app, neverUsed);
+        expect(response.statusCode, attempt).toBe(200);
+        expect(response.json(), attempt).toEqual({ erased: true });
+        // The erase creates nothing either: no person_sequences row appears.
+        expect(await rowsOfPerson(pool, neverUsed), attempt).toEqual(before);
+      }
+    } finally {
+      await listed.close();
+    }
+  });
+
   it("erase needs an actor", async () => {
     const response = await h.app.inject({ method: "POST", url: "/internal/v1/mi-sueno/erase" });
     expect(response.statusCode).toBe(401);

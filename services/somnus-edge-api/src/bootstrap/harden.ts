@@ -45,6 +45,11 @@ const CSRF_EXEMPT = new Set(["/v1/sessions"]);
  * by definition there is no session cookie yet to forge against. It reads; it
  * creates nothing. `/v1/invitations/accept` rides the session and stays
  * protected.
+ *
+ * `/v1/mi-sueno/device-status` is asked by a device whose session has already
+ * ended (ADR 0035 §6): there is no session to forge against, it names no person
+ * and it answers only `known` or `unknown`. It is rate-limited per IP instead.
+ * Every other Mi Sueño route rides the session and stays protected.
  */
 const FUNNEL_ANONYMOUS_POST = /^\/v1\/funnel\/sessions(?:\/[^/]+\/(?:answers|back|rewind))?$/;
 
@@ -54,6 +59,7 @@ export function isCsrfExempt(path: string): boolean {
   // Asking for a sign-in link happens before any session exists -- nothing to
   // forge against. It is rate-limited per IP and per address instead.
   if (path === "/v1/auth/email-link") return true;
+  if (path === "/v1/mi-sueno/device-status") return true;
   if (FUNNEL_ANONYMOUS_POST.test(path)) return true;
   if (path === "/v1/assessments") return true;
   return path.startsWith("/v1/assessments/") && path !== "/v1/assessments/claim";
