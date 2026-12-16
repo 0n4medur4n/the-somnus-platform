@@ -99,7 +99,7 @@ jobs:
           image_host="${AR_HOST}/${AR_PROJECT}/${AR_REPOSITORY}"
           for svc in $(printf '%s' "$SERVICES_JSON" | jq -r '.[]'); do
             case "$svc" in
-              somnus-edge-api|somnus-identity-service|somnus-worker|morpheo-service|somnus-report-service) ;;
+              somnus-edge-api|somnus-identity-service|somnus-worker|morpheo-service|somnus-report-service|somnus-wellness-service) ;;
               *) echo "unknown service"; exit 1 ;;
             esac
             echo "::group::deploy $svc -> $TARGET_ENV"
