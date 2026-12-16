@@ -55,6 +55,26 @@ function proxy(over: Partial<AdminProxyService>): AdminProxyService {
   } as unknown as AdminProxyService;
 }
 
+describe("AdminCapabilityGuard admits a console passkey session like a console link session", () => {
+  it.each([["email_link"], ["passkey"]] as const)(
+    "allows amr %s when identity allows the capability",
+    async (amr) => {
+      const checkCapability = vi.fn().mockResolvedValue({
+        allowed: true,
+        decisionId: UUIDv7(),
+        reasonCode: "AUTHORIZED_BY_INTERNAL_ROLE",
+      });
+      const { reflector, context } = contextWith(
+        { capability: "admin_users_read", eventType: "admin.user.read.v1", entity: "user" },
+        { ...SESSION, amr: [amr] },
+      );
+      const guard = new AdminCapabilityGuard(reflector, proxy({ checkCapability }), resolver);
+      await expect(guard.canActivate(context)).resolves.toBe(true);
+      expect(checkCapability).toHaveBeenCalledOnce();
+    },
+  );
+});
+
 describe("AdminCapabilityGuard admits only a console session", () => {
   it.each(["app" as const, undefined])(
     "refuses client %s with a generic unauthenticated error and does not ask identity",

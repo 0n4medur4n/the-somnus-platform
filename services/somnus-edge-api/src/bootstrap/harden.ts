@@ -1,3 +1,4 @@
+import { Readable } from "node:stream";
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
@@ -11,6 +12,7 @@ import {
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { EdgeConfig } from "../config/edge-config.js";
 import { PROFILE_PHOTO_MAX_BYTES, PROFILE_PHOTO_TYPES } from "../modules/me/profile-photo.js";
+import { PASSKEY_BODY_LIMIT_BYTES } from "../modules/passkeys/passkey-policy.js";
 import { markCsrfCheckPassed, markCsrfCheckPending } from "./csrf-state.js";
 import { csrfTokenMatches } from "./csrf-token.js";
 
@@ -24,7 +26,14 @@ const STATE_CHANGING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
  * by requiring a valid Firebase ID token. Every other state-changing
  * route rides the session cookie and MUST be CSRF-protected.
  */
-const CSRF_EXEMPT = new Set(["/v1/sessions"]);
+const CSRF_EXEMPT = new Set([
+  "/v1/sessions",
+  // Passkey sign-in establishes the session. There is no cookie yet, so
+  // there is nothing for a cross-site page to forge against. The list is
+  // these two paths, not a prefix.
+  "/v1/passkeys/authentication/options",
+  "/v1/passkeys/authentication",
+]);
 
 /**
  * CSRF applies to state-changing routes that ride the authenticated session
@@ -100,6 +109,10 @@ export async function applyHardening(
   const fastify = app.getHttpAdapter().getInstance();
 
   registerRawBodyParsers(fastify);
+  // @RouteConfig({ bodyLimit }) is stored on route.config. Fastify's JSON
+  // parser reads the route option, which Nest does not set, so the passkey
+  // routes would otherwise inherit the 64 KB adapter limit.
+  limitPasskeyBodies(fastify);
 
   // Every API answer is about one person and one moment, so nothing may keep
   // it unless the route says otherwise (the profile photo sets its own policy).
@@ -147,6 +160,56 @@ export async function applyHardening(
  * Exported so a test app that does not apply the full hardening (the admin
  * gate suite, which has no CSRF) still parses bodies exactly as production does.
  */
+const PASSKEY_BODY_LIMITED = new Set([
+  "/v1/passkeys/registration/options",
+  "/v1/passkeys/registration",
+  "/v1/passkeys/authentication/options",
+  "/v1/passkeys/authentication",
+]);
+
+/**
+ * Counts the raw body of the passkey routes and refuses anything over 16 KB.
+ * A Content-Length over the limit is refused before the bytes are kept.
+ * A body that omits the header is counted as it arrives.
+ */
+export function limitPasskeyBodies(fastify: FastifyInstance): void {
+  fastify.addHook("preParsing", (request, _reply, payload, done) => {
+    const path = request.url.split("?")[0] ?? request.url;
+    if (!PASSKEY_BODY_LIMITED.has(path)) {
+      done(null, payload);
+      return;
+    }
+    const declared = Number(request.headers["content-length"]);
+    if (Number.isFinite(declared) && declared > PASSKEY_BODY_LIMIT_BYTES) {
+      done(Object.assign(new Error("Request body is too large"), { statusCode: 413 }));
+      return;
+    }
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let settled = false;
+    payload.on("data", (chunk: Buffer) => {
+      if (settled) return;
+      size += chunk.length;
+      if (size > PASSKEY_BODY_LIMIT_BYTES) {
+        settled = true;
+        done(Object.assign(new Error("Request body is too large"), { statusCode: 413 }));
+        return;
+      }
+      chunks.push(chunk);
+    });
+    payload.on("end", () => {
+      if (settled) return;
+      settled = true;
+      done(null, Readable.from([Buffer.concat(chunks)]));
+    });
+    payload.on("error", (error) => {
+      if (settled) return;
+      settled = true;
+      done(error);
+    });
+  });
+}
+
 export function registerRawBodyParsers(fastify: FastifyInstance): void {
   fastify.addContentTypeParser(
     [...PROFILE_PHOTO_TYPES],

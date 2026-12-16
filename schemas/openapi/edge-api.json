@@ -2627,6 +2627,36 @@
         ]
       }
     },
+    "/v1/passkeys/authentication/options": {
+      "post": {
+        "operationId": "PasskeyAuthenticationController_options",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Options for signing in to the console with a passkey.",
+        "tags": [
+          "passkeys"
+        ]
+      }
+    },
+    "/v1/passkeys/authentication": {
+      "post": {
+        "operationId": "PasskeyAuthenticationController_authenticate",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Sign in to the console with a passkey and open a session.",
+        "tags": [
+          "passkeys"
+        ]
+      }
+    },
     "/v1/assessments/mine": {
       "get": {
         "operationId": "AssessmentsController_mine",

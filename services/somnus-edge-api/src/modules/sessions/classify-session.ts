@@ -9,8 +9,11 @@
 export const SESSION_CLIENTS = ["console", "app"] as const;
 export type SessionClient = (typeof SESSION_CLIENTS)[number];
 
-/** The sign-in this route records. A passkey ceremony is not this path. */
+/** The sign-in the email-link route records. A passkey ceremony is not this path. */
 export const EMAIL_LINK_AMR = "email_link";
+
+/** The sign-in a verified passkey assertion records. Link sessions never use it. */
+export const PASSKEY_AMR = "passkey";
 
 /**
  * The Origin header when it is one string. Absent stays absent. Null, and

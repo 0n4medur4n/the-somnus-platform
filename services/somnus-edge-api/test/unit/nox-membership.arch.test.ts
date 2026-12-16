@@ -166,6 +166,10 @@ describe("edge route table: the public surface is a closed, reviewed list", () =
         // Asking for a sign-in link by email: before any session, rate-limited
         // per IP and per address, the same answer whether or not an account exists.
         "POST /v1/auth/email-link",
+        // Passkey sign-in, before a session exists. Console origin only, a
+        // 16 KB body, per-IP limit, and the same generic error for every failure.
+        "POST /v1/passkeys/authentication/options",
+        "POST /v1/passkeys/authentication",
       ].sort(),
     );
   });
