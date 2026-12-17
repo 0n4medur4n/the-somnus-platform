@@ -117,7 +117,7 @@ jobs:
               --cpu-throttling
               --min-instances=0
               --no-traffic
-              --format=value(status.latestCreatedRevisionName)
+              "--format=value(status.latestCreatedRevisionName)"
               --quiet
             )
             if [ "$svc" = "morpheo-service" ]; then
