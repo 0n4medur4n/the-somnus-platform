@@ -165,6 +165,8 @@ def test_identifying_data_in_free_text_is_refused(client: TestClient) -> None:
             value = False
         elif step["type"] == "int":
             value = 40
+        elif step["type"] == "enum":
+            value = step["options"][0]["id"]
         else:
             value = 0
         response = client.post(
@@ -193,6 +195,7 @@ def test_locales_cover_every_protocol_string() -> None:
         "perception": {"none", "minor", "major"},
         "placed": {"back", "side", "tummy", "varies"},
         "roll": {"none", "attempt", "one", "both"},
+        "observer": {"padre", "madre", "tutor"},
     }
     for locale in ("es", "en", "ca", "fr"):
         bundle = locale_bundle(locale)
