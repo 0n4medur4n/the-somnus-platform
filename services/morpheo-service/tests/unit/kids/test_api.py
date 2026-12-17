@@ -55,12 +55,46 @@ def _start(client: TestClient, months: int = 40, locale: str = "es") -> dict[str
     return body
 
 
-def test_under_18_months_starts_on_danger_and_not_the_adult_flow(client: TestClient) -> None:
+def _answer_value(step: dict[str, Any]) -> object:
+    kind = step["type"]
+    if kind == "bool":
+        return False
+    if kind == "enum":
+        return step["options"][0]["id"]
+    if kind == "clock":
+        return "21:00"
+    if kind == "text":
+        return "sin datos"
+    return 0
+
+
+def _advance_until(client: TestClient, state: dict[str, Any], question_id: str) -> dict[str, Any]:
+    seen = state
+    for _ in range(80):
+        step = seen["step"]
+        assert step is not None
+        if step["questionId"] == question_id:
+            return seen
+        response = client.post(
+            f"{BASE}/sessions/{seen['sessionId']}/answers",
+            json={
+                "key": step["key"],
+                "revision": seen["revision"],
+                "value": _answer_value(step),
+            },
+        )
+        assert response.status_code == 200, response.text
+        seen = response.json()
+    raise AssertionError(question_id)
+
+
+def test_under_18_months_starts_on_the_interview_and_not_the_adult_flow(
+    client: TestClient,
+) -> None:
     state = _start(client, 40, "en")
     assert state["population"] == "kids"
     assert state["instrument"] == "BEARS"
-    assert state["step"]["questionId"] == "danger"
-    assert state["step"]["text"].startswith("Right now")
+    assert state["step"]["questionId"] == "observer"
     assert state["urgentHelp"]
     assert state["result"] is None
 
@@ -90,7 +124,7 @@ def test_disabled_flag_refuses_to_start() -> None:
 
 
 def test_a_yes_to_danger_stops_with_the_emergency_line(client: TestClient) -> None:
-    state = _start(client)
+    state = _advance_until(client, _start(client), "danger")
     response = client.post(
         f"{BASE}/sessions/{state['sessionId']}/answers",
         json={"key": "danger", "revision": state["revision"], "value": True},
@@ -108,13 +142,14 @@ def test_a_yes_to_danger_stops_with_the_emergency_line(client: TestClient) -> No
 
 def test_unknown_is_accepted_and_a_second_post_is_idempotent(client: TestClient) -> None:
     state = _start(client)
-    payload = {"key": "danger", "revision": state["revision"], "absence": "unknown"}
+    asked = state["step"]["questionId"]
+    payload = {"key": asked, "revision": state["revision"], "absence": "unknown"}
     first = client.post(f"{BASE}/sessions/{state['sessionId']}/answers", json=payload)
     assert first.status_code == 200, first.text
     again = client.post(f"{BASE}/sessions/{state['sessionId']}/answers", json=payload)
     assert again.status_code == 200, again.text
     assert again.json()["revision"] == first.json()["revision"]
-    assert again.json()["step"]["questionId"] == "today"
+    assert again.json()["step"]["questionId"] != asked
 
 
 def test_identifying_data_in_free_text_is_refused(client: TestClient) -> None:

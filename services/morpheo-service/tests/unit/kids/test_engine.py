@@ -81,10 +81,20 @@ def test_age_216_hands_off_to_adults() -> None:
     assert next_question(case_answers({"age": 216}, A), A) is None
 
 
-def test_first_question_is_danger_even_when_age_is_known() -> None:
+def test_safety_is_asked_at_the_close_not_straight_after_the_age() -> None:
     step = next_question({"age": 40, "guardian": True}, A)
     assert step is not None
-    assert step.question_id == "danger"
+    assert step.question_id == "observer"
+    seen: list[str] = []
+    cursor: dict[str, Any] = {"age": 40, "guardian": True}
+    for _ in range(80):
+        current = next_question(cursor, A)
+        if current is None or current.question_id in {"summary", "confirm"}:
+            break
+        seen.append(current.question_id)
+        cursor[current.question_id] = False
+    assert seen.index("observer") < seen.index("danger")
+    assert seen.index("today") == seen.index("danger") + 1
 
 
 def test_infant_schedule_asks_the_environment_before_bisq() -> None:

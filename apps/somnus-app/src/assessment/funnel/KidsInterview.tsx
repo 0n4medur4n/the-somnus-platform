@@ -1,10 +1,11 @@
-import type { KidsState, KidsStep, SupportedLocale } from "@somnus/api-contracts";
+import type { FunnelPhase, KidsState, KidsStep, SupportedLocale } from "@somnus/api-contracts";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../components/Button.js";
 import { ChoiceCard } from "../../components/ChoiceCard.js";
 import { ApiRequestError } from "../../lib/api.js";
 import { edge } from "../../lib/edge.js";
+import { FunnelProgress } from "./FunnelProgress.js";
 
 const STORAGE_KEY = "somnus.kids.session";
 
@@ -34,6 +35,31 @@ export function KidsBanner() {
       <span>{t("kids.urgent")}</span>
     </div>
   );
+}
+
+/** Same parts as the adult interview. Safety is the protection part, at the close. */
+function kidsPhase(
+  step: KidsStep | null,
+  stage: string | null,
+  started: boolean,
+): FunnelPhase | "result" {
+  if (!started) return "start";
+  if (step === null) return "result";
+  const id = step.questionId;
+  if (id === "danger" || id === "today" || id === "safe") return "protection";
+  if (
+    id === "confirm" ||
+    id === "summary" ||
+    id === "revise" ||
+    step.kind === "confirm_extraction" ||
+    step.kind === "info"
+  ) {
+    return "closing";
+  }
+  if (stage === "ACTION" || stage === "END") return "closing";
+  if (stage === "F0" || stage === null) return "start";
+  if (stage === "L" || stage === "BISQ" || stage === "BEARS") return "story";
+  return "branches";
 }
 
 /**
@@ -148,6 +174,14 @@ export function KidsInterview({
   return (
     <div className="flex flex-col gap-6" data-population="kids">
       <KidsBanner />
+      <FunnelProgress
+        phase={
+          interview?.result
+            ? "result"
+            : kidsPhase(step, interview?.stage ?? null, interview !== null)
+        }
+        answered={interview ? Math.max(0, interview.revision - 2) : 0}
+      />
       <header className="flex flex-col gap-1">
         <h1 id="funnel-heading" className="text-2xl font-semibold sm:text-3xl">
           {t("kids.title")}

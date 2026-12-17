@@ -11,6 +11,10 @@ from morpheo.kids.eval import SessionEval
 
 SUMMARY = "summary"
 REVISE = "revise"
+# Immediate safety is asked at the close, as in the adult interview, not
+# straight after the age. The teal band already tells the guardian to call
+# 112 if there is danger now.
+_CLOSING_SAFETY = ("danger", "today")
 
 
 @dataclass(frozen=True)
@@ -49,11 +53,11 @@ def _schedule(ev: SessionEval, snapshot: Snapshot) -> list[str]:
     art = ev.artifact
     age = ev.age()
     if age is None:
-        return list(art.groups["F0"])
+        return [*_opening(art.groups["F0"]), *_CLOSING_SAFETY]
     if age >= art.adult_min_months:
         return []
     ordered: list[str] = []
-    ordered.extend(art.groups["F0"])
+    ordered.extend(_opening(art.groups["F0"]))
     if age < art.infant_before:
         ordered.extend(art.groups["L"])
     if age < art.bisq_before:
@@ -68,8 +72,13 @@ def _schedule(ev: SessionEval, snapshot: Snapshot) -> list[str]:
             if route in snapshot.routes:
                 ordered.extend(art.groups[route])
     ordered.extend(qid for qid in art.groups["ACTION"] if ev.when(art.questions[qid]).is_true)
+    ordered.extend(_CLOSING_SAFETY)
     ordered.extend(art.groups["END"])
     return _unique(ordered)
+
+
+def _opening(ids: tuple[str, ...] | list[str]) -> list[str]:
+    return [qid for qid in ids if qid not in _CLOSING_SAFETY]
 
 
 def _unique(ids: list[str]) -> list[str]:
