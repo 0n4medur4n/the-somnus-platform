@@ -17,6 +17,9 @@ RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
 # The @somnus/* packages' dist/ is gitignored; build them before nest build.
 RUN pnpm --filter "@somnus/wellness-service^..." --if-present run build
 RUN pnpm exec nest build
+# The image migrates up only (`node dist/migrate.js`, ADR 0034 §3): the
+# hand-written down migrations stay in the repository and never reach the image.
+RUN find drizzle -name '*.down.sql' -delete && ! find drizzle -name '*.down.sql' | grep -q .
 
 # ---- 2. runtime ----
 FROM node:24-alpine AS runtime
@@ -26,7 +29,7 @@ RUN addgroup -S somnus && adduser -S somnus -G somnus
 # Same WORKDIR as the build stage, so the pnpm-workspace symlinks resolve.
 WORKDIR /app/services/somnus-wellness-service
 COPY --from=build --chown=somnus:somnus /app/services/somnus-wellness-service/dist ./dist
-# The migration history, for the migration job (ADR 0034 §3). No secret in it.
+# The migration history, up only, for the migration job (ADR 0034 §3). No secret in it.
 COPY --from=build --chown=somnus:somnus /app/services/somnus-wellness-service/drizzle ./drizzle
 COPY --from=build --chown=somnus:somnus /app/services/somnus-wellness-service/node_modules ./node_modules
 COPY --from=build --chown=somnus:somnus /app/node_modules /app/node_modules

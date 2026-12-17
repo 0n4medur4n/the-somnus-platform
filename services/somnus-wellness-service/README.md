@@ -141,6 +141,12 @@ pnpm --filter @somnus/wellness-service db:migrate        # up
 pnpm --filter @somnus/wellness-service db:migrate:down   # down: guarded, see below
 ```
 
+Those two are for a local database. A deployed database is migrated by a
+one-time Cloud Run Job from the image: `node dist/migrate.js`
+(`src/migrate.ts`). It migrates up only, and the image carries no down
+migration. It refuses any database but `somnus_wellness` and prints migration
+names and counts only. Steps: `docs/runbooks/wellness-migrate.md`.
+
 ## Tests
 
 ```bash
