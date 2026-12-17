@@ -22,6 +22,8 @@ from morpheo.api.cases import router as cases_router
 from morpheo.api.funnel import register_funnel_errors
 from morpheo.api.funnel import router as funnel_router
 from morpheo.api.health import router as health_router
+from morpheo.api.kids import register_kids_errors
+from morpheo.api.kids import router as kids_router
 from morpheo.api.maintenance import router as maintenance_router
 from morpheo.api.sources import router as sources_router
 from morpheo.api.version import router as version_router
@@ -75,11 +77,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(CorrelationIdMiddleware)
     register_exception_handlers(app)
     register_funnel_errors(app)
+    register_kids_errors(app)
 
     app.include_router(health_router)
     app.include_router(version_router)
     app.include_router(assessment_router)
     app.include_router(funnel_router)
+    app.include_router(kids_router)
     app.include_router(cases_router)
     app.include_router(sources_router)
     app.include_router(maintenance_router)

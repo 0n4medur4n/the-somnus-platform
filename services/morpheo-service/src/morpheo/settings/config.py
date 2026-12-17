@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     # (owner and clinical lead, 19/10/2026). FUNNEL_V2_ENABLED=false rolls the
     # app back to v1 with one config change.
     funnel_v2_enabled: bool = Field(default=True, alias="FUNNEL_V2_ENABLED")
+    # Morpheo Kids (protocol v0.4). On: an age under 18 at the first question
+    # uses this engine. The artifact stays a draft: every result says paediatric
+    # review is pending and the engine never emits a diagnosis.
+    kids_funnel_enabled: bool = Field(default=True, alias="KIDS_FUNNEL_ENABLED")
     # The languages a v2 interview may be held in (owner decision 2026-11-21):
     # Catalan from the clinical lead's edition, English and French translated.
     # Production sets all four in Terraform; one config change takes a language

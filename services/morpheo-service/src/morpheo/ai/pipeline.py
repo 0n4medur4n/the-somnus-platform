@@ -70,6 +70,11 @@ class AiExtractor:
     def __init__(self, provider: Provider) -> None:
         self._provider = provider
 
+    @property
+    def provider(self) -> Provider:
+        """The same provider the adult extractor uses. Kids borrows it; it does not score."""
+        return self._provider
+
     def process(
         self,
         artifact: FunnelArtifact,

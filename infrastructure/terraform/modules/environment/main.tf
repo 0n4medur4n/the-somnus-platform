@@ -207,6 +207,8 @@ module "run_morpheo" {
     # The one-page report, which also explains the plan in Z2 (ADR 0022,
     # amendment of 01/12/2026).
     REPORT_V3_ENABLED = "true"
+    # Paediatric funnel (protocol v0.4). Results stay pending paediatric review.
+    KIDS_FUNNEL_ENABLED = "true"
   }
   labels = { app = "somnus", service = "morpheo", env = var.env }
 

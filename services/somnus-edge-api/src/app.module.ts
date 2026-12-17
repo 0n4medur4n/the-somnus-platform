@@ -14,6 +14,7 @@ import { AdminModule } from "./modules/admin/admin.module.js";
 import { AuthEmailLinkModule } from "./modules/auth-email-link/auth-email-link.module.js";
 import { ConsentModule } from "./modules/consent/consent.module.js";
 import { FunnelModule } from "./modules/funnel/funnel.module.js";
+import { KidsModule } from "./modules/kids/kids.module.js";
 import { HealthModule } from "./modules/health/health.module.js";
 import { MeModule } from "./modules/me/me.module.js";
 import { MiSuenoModule } from "./modules/mi-sueno/mi-sueno.module.js";
@@ -41,6 +42,7 @@ export { ROOT_LOGGER };
     MeModule,
     ConsentModule,
     FunnelModule,
+    KidsModule,
     RegistrationModule,
     StaffInvitationModule,
     PlatformInvitationModule,

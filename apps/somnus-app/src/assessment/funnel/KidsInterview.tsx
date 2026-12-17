@@ -1,0 +1,458 @@
+import type { KidsState, KidsStep, SupportedLocale } from "@somnus/api-contracts";
+import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Button } from "../../components/Button.js";
+import { ChoiceCard } from "../../components/ChoiceCard.js";
+import { ApiRequestError } from "../../lib/api.js";
+import { edge } from "../../lib/edge.js";
+
+const STORAGE_KEY = "somnus.kids.session";
+
+export function storedKidsSession(): string | null {
+  try {
+    return window.sessionStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function store(sessionId: string | null): void {
+  try {
+    if (sessionId) window.sessionStorage.setItem(STORAGE_KEY, sessionId);
+    else window.sessionStorage.removeItem(STORAGE_KEY);
+  } catch {
+    /* the interview simply does not survive a reload */
+  }
+}
+
+/** The teal band and the word Kids, on every screen of this interview. */
+export function KidsBanner() {
+  const { t } = useTranslation();
+  return (
+    <div className="kids-banner" role="note">
+      <strong>{t("kids.badge")}</strong>
+      <span>{t("kids.urgent")}</span>
+    </div>
+  );
+}
+
+/**
+ * The guardian's interview. Months and guardianship are collected here, then
+ * every later question is the one morpheo serves.
+ */
+export function KidsInterview({
+  years,
+  locale,
+  onExit,
+}: {
+  years: number | null;
+  locale: SupportedLocale;
+  onExit: () => void;
+}) {
+  const { t } = useTranslation();
+  const [interview, setInterview] = useState<KidsState | null>(null);
+  const [booting, setBooting] = useState(storedKidsSession() !== null);
+  const [months, setMonths] = useState("0");
+  const [guardian, setGuardian] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const apply = useCallback((state: KidsState) => {
+    setInterview(state);
+    store(state.sessionId);
+    setError(null);
+  }, []);
+
+  useEffect(() => {
+    const stored = storedKidsSession();
+    if (!stored) {
+      setBooting(false);
+      return;
+    }
+    let cancelled = false;
+    edge
+      .getKids(stored, locale)
+      .then((state) => {
+        if (!cancelled) apply(state);
+      })
+      .catch(() => {
+        if (!cancelled) store(null);
+      })
+      .finally(() => {
+        if (!cancelled) setBooting(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [apply, locale]);
+
+  async function start() {
+    const extra = Number(months);
+    if (years === null || !Number.isInteger(extra) || extra < 0 || extra > 11 || !guardian) return;
+    setBusy(true);
+    setError(null);
+    try {
+      apply(
+        await edge.startKids({
+          consentGiven: true,
+          guardianConfirmed: true,
+          ageMonths: years * 12 + extra,
+          locale,
+        }),
+      );
+    } catch (caught) {
+      setError(reasonOf(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function send(body: Omit<Parameters<typeof edge.answerKids>[1], "key" | "revision">) {
+    if (!interview?.step) return;
+    setBusy(true);
+    setError(null);
+    try {
+      apply(
+        await edge.answerKids(
+          interview.sessionId,
+          { key: interview.step.key, revision: interview.revision, ...body },
+          locale,
+        ),
+      );
+    } catch (caught) {
+      setError(reasonOf(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function back() {
+    if (!interview) return;
+    setBusy(true);
+    setError(null);
+    try {
+      apply(await edge.backKids(interview.sessionId, locale));
+    } catch (caught) {
+      setError(reasonOf(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function exit() {
+    store(null);
+    onExit();
+  }
+
+  const step = interview?.step ?? null;
+  return (
+    <div className="flex flex-col gap-6" data-population="kids">
+      <KidsBanner />
+      <header className="flex flex-col gap-1">
+        <h1 id="funnel-heading" className="text-2xl font-semibold sm:text-3xl">
+          {t("kids.title")}
+        </h1>
+        <p className="text-somnus-subtle">{t("kids.intro")}</p>
+      </header>
+      {error ? <KidsError reason={error} /> : null}
+      {booting ? <p role="status">{t("kids.actions.continue")}</p> : null}
+      {!booting && !interview ? (
+        <section className="kids-card somnus-fade-in flex flex-col gap-5 rounded-2xl bg-somnus-surface/40 p-5 sm:p-7">
+          <h2 className="text-xl font-semibold">{t("kids.monthsTitle")}</h2>
+          <p className="text-somnus-subtle">{t("kids.monthsHint", { years: years ?? 0 })}</p>
+          <label className="flex flex-col gap-1">
+            <span className="font-medium">{t("kids.monthsTitle")}</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={11}
+              value={months}
+              onChange={(event) => setMonths(event.target.value)}
+              className="w-32 rounded-lg border border-somnus-muted/40 bg-somnus-surface px-3 py-2.5 text-lg"
+            />
+          </label>
+          <ChoiceCard
+            type="checkbox"
+            checked={guardian}
+            onChange={(event) => setGuardian(event.target.checked)}
+            label={t("kids.guardian")}
+          />
+          <Button onClick={() => void start()} disabled={busy || !guardian}>
+            {t("kids.actions.continue")}
+          </Button>
+        </section>
+      ) : step ? (
+        <>
+          <KidsStepView step={step} busy={busy} onAnswer={(body) => void send(body)} />
+          <div>
+            <Button variant="secondary" disabled={busy} onClick={() => void back()}>
+              {t("kids.actions.back")}
+            </Button>
+          </div>
+        </>
+      ) : interview?.result ? (
+        <KidsResult state={interview} onExit={exit} />
+      ) : null}
+    </div>
+  );
+}
+
+function KidsStepView({
+  step,
+  busy,
+  onAnswer,
+}: {
+  step: KidsStep;
+  busy: boolean;
+  onAnswer: (body: {
+    value?: boolean | number | string;
+    absence?: "unknown" | "not_observed" | "declined";
+    decisions?: { id: string; decision: "confirmado" | "quitado"; value: null }[];
+  }) => void;
+}) {
+  const { t } = useTranslation();
+  if (step.kind === "confirm_extraction" && step.extraction) {
+    return <ConfirmItems step={step} busy={busy} onAnswer={onAnswer} />;
+  }
+  return (
+    <section
+      className="kids-card somnus-fade-in flex flex-col gap-5 rounded-2xl bg-somnus-surface/40 p-5 sm:p-7"
+      data-step-key={step.key}
+    >
+      <p className="text-xs font-semibold uppercase tracking-wide text-[#5eead4]">
+        {t("kids.badge")}
+      </p>
+      <h2 className="whitespace-pre-line text-lg font-semibold leading-relaxed sm:text-xl">
+        {step.text}
+      </h2>
+      <StepAnswer step={step} busy={busy} onAnswer={onAnswer} />
+      {step.allowAbsence ? (
+        <div className="flex flex-wrap gap-3 border-t border-[#0f766e]/40 pt-4">
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => onAnswer({ absence: "unknown" })}
+          >
+            {t("kids.actions.unknown")}
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => onAnswer({ absence: "not_observed" })}
+          >
+            {t("kids.actions.notObserved")}
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => onAnswer({ absence: "declined" })}
+          >
+            {t("kids.actions.decline")}
+          </Button>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function ConfirmItems({
+  step,
+  busy,
+  onAnswer,
+}: {
+  step: KidsStep;
+  busy: boolean;
+  onAnswer: (body: {
+    decisions: { id: string; decision: "confirmado" | "quitado"; value: null }[];
+  }) => void;
+}) {
+  const { t } = useTranslation();
+  const items = step.extraction?.items ?? [];
+  const [kept, setKept] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(items.map((item) => [item.id, true])),
+  );
+  return (
+    <section className="kids-card flex flex-col gap-4 rounded-2xl bg-somnus-surface/40 p-5 sm:p-7">
+      <p className="text-xs font-semibold uppercase tracking-wide text-[#5eead4]">
+        {t("kids.badge")}
+      </p>
+      <h2 className="text-lg font-semibold">{step.text}</h2>
+      {items.map((item) => (
+        <div
+          key={item.id}
+          className="flex flex-col gap-2 rounded-lg border border-[#0f766e]/50 p-3"
+        >
+          <p className="font-medium">{item.question}</p>
+          <p>
+            {item.answer === "true"
+              ? t("kids.actions.yes")
+              : item.answer === "false"
+                ? t("kids.actions.no")
+                : item.answer}
+          </p>
+          <p className="text-sm text-somnus-subtle">{item.evidence}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant={kept[item.id] ? "primary" : "secondary"}
+              disabled={busy}
+              onClick={() => setKept((current) => ({ ...current, [item.id]: true }))}
+            >
+              {t("kids.actions.keep")}
+            </Button>
+            <Button
+              variant={kept[item.id] ? "secondary" : "primary"}
+              disabled={busy}
+              onClick={() => setKept((current) => ({ ...current, [item.id]: false }))}
+            >
+              {t("kids.actions.drop")}
+            </Button>
+          </div>
+        </div>
+      ))}
+      <Button
+        disabled={busy}
+        onClick={() =>
+          onAnswer({
+            decisions: items.map((item) => ({
+              id: item.id,
+              decision: kept[item.id] ? "confirmado" : "quitado",
+              value: null,
+            })),
+          })
+        }
+      >
+        {t("kids.actions.continue")}
+      </Button>
+    </section>
+  );
+}
+
+function StepAnswer({
+  step,
+  busy,
+  onAnswer,
+}: {
+  step: KidsStep;
+  busy: boolean;
+  onAnswer: (body: { value?: boolean | number | string }) => void;
+}) {
+  const { t } = useTranslation();
+  const [raw, setRaw] = useState("");
+  if (step.kind === "info") {
+    return (
+      <Button disabled={busy} onClick={() => onAnswer({ value: true })}>
+        {t("kids.actions.continue")}
+      </Button>
+    );
+  }
+  if (step.type === "bool") {
+    return (
+      <div className="flex flex-wrap gap-3">
+        <Button disabled={busy} onClick={() => onAnswer({ value: true })}>
+          {t("kids.actions.yes")}
+        </Button>
+        <Button variant="secondary" disabled={busy} onClick={() => onAnswer({ value: false })}>
+          {t("kids.actions.no")}
+        </Button>
+      </div>
+    );
+  }
+  if (step.type === "enum" || step.kind === "revise") {
+    return (
+      <div className="flex flex-col gap-3">
+        {step.options.map((option) => (
+          <Button
+            key={option.id}
+            variant="secondary"
+            disabled={busy}
+            onClick={() => onAnswer({ value: option.id })}
+          >
+            {option.label}
+          </Button>
+        ))}
+      </div>
+    );
+  }
+  const numeric = step.type === "int" || step.type === "min" || step.type === "number";
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (numeric) onAnswer({ value: Number(raw) });
+        else onAnswer({ value: raw.trim() });
+      }}
+    >
+      {step.type === "text" ? (
+        <textarea
+          value={raw}
+          onChange={(event) => setRaw(event.target.value)}
+          rows={4}
+          className="rounded-lg border border-somnus-muted/40 bg-somnus-surface px-3 py-2.5"
+        />
+      ) : (
+        <input
+          type={numeric ? "number" : "text"}
+          inputMode={numeric ? "numeric" : "text"}
+          min={step.minimum ?? undefined}
+          max={step.maximum ?? undefined}
+          value={raw}
+          onChange={(event) => setRaw(event.target.value)}
+          className="w-40 rounded-lg border border-somnus-muted/40 bg-somnus-surface px-3 py-2.5 text-lg"
+        />
+      )}
+      <div>
+        <Button type="submit" disabled={busy || raw.trim() === ""}>
+          {t("kids.actions.continue")}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function KidsResult({ state, onExit }: { state: KidsState; onExit: () => void }) {
+  const { t } = useTranslation();
+  const result = state.result;
+  if (!result) return null;
+  return (
+    <section className="kids-card flex flex-col gap-4 rounded-2xl bg-somnus-surface/40 p-5 sm:p-7">
+      <p className="text-xs font-semibold uppercase tracking-wide text-[#5eead4]">
+        {t("kids.badge")}
+      </p>
+      <h2 className="text-xl font-semibold">{t("kids.resultTitle")}</h2>
+      {result.messages.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+      {result.narrative ? <p>{result.narrative}</p> : null}
+      <p className="text-sm text-somnus-subtle">{result.limits}</p>
+      <p className="text-sm text-somnus-subtle">{t("kids.pendingReview")}</p>
+      <div>
+        <Button variant="secondary" onClick={onExit}>
+          {t("kids.actions.restart")}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function KidsError({ reason }: { reason: string }) {
+  const { t } = useTranslation();
+  const known = [
+    "identifying_data",
+    "invalid_value",
+    "revision_conflict",
+    "guardian_required",
+    "adult_handoff",
+    "kids_disabled",
+  ];
+  return (
+    <p role="alert" className="text-somnus-danger">
+      {t(`kids.errors.${known.includes(reason) ? reason : "generic"}`)}
+    </p>
+  );
+}
+
+function reasonOf(caught: unknown): string {
+  return caught instanceof ApiRequestError && caught.reason ? caught.reason : "generic";
+}

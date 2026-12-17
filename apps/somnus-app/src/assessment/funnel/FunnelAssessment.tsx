@@ -22,6 +22,7 @@ import { edge } from "../../lib/edge.js";
 import { CONSENT_SOURCE, CONSENT_STATUS_QUERY, legalDocumentsQuery } from "../consent-queries.js";
 import { EmergencyButton, isSafetyQuestion } from "./EmergencyButton.js";
 import { FunnelProgress } from "./FunnelProgress.js";
+import { KidsInterview, storedKidsSession } from "./KidsInterview.js";
 import { FunnelResultView } from "./FunnelResultView.js";
 import { type AnswerBody, StepView } from "./StepView.js";
 import { StepPanel } from "./TeamPanel.js";
@@ -46,7 +47,7 @@ function store(sessionId: string | null): void {
   }
 }
 
-type Phase = "loading" | "consent" | "interview" | "correct";
+type Phase = "loading" | "consent" | "interview" | "correct" | "kids";
 
 /**
  * The Morpheo v2 interview (the embudo v0.2, ADR 0020): one question per
@@ -75,6 +76,7 @@ export function FunnelAssessment({
   const legalLocale: SupportedLocale = activeLocale();
 
   const [phase, setPhase] = useState<Phase>("loading");
+  const [kidsYears, setKidsYears] = useState<number | null>(null);
   const [interview, setInterview] = useState<FunnelState | null>(null);
   const [consentGiven, setConsentGiven] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -112,6 +114,10 @@ export function FunnelAssessment({
 
   // A reload resumes the interview in progress; anything else starts at consent.
   useEffect(() => {
+    if (storedKidsSession()) {
+      setPhase("kids");
+      return;
+    }
     const stored = readStored();
     if (!stored) {
       setPhase("consent");
@@ -168,6 +174,18 @@ export function FunnelAssessment({
     const current = interview;
     if (!current?.step) return;
     const key = current.step.key;
+    // Under 18 the paediatric engine takes over. The adult answer is not sent.
+    if (
+      current.step.questionId === "AGE" &&
+      typeof body.value === "number" &&
+      Number.isInteger(body.value) &&
+      body.value < 18
+    ) {
+      store(null);
+      setKidsYears(body.value);
+      setPhase("kids");
+      return;
+    }
     void run(() => edge.answerFunnel(current.sessionId, { key, ...body }, staff));
   }
 
@@ -201,11 +219,11 @@ export function FunnelAssessment({
   return (
     <Wrapper
       aria-labelledby="funnel-heading"
-      className={
+      className={`${
         embedded
           ? "mx-auto flex w-full max-w-3xl flex-col gap-6"
           : "mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 sm:p-6"
-      }
+      } ${phase === "kids" ? "kids-shell" : ""}`}
     >
       {embedded ? null : (
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -216,6 +234,17 @@ export function FunnelAssessment({
           </div>
         </div>
       )}
+      {phase === "kids" ? (
+        <KidsInterview
+          years={kidsYears}
+          locale={legalLocale}
+          onExit={() => {
+            setKidsYears(null);
+            restart();
+          }}
+        />
+      ) : (
+        <>
       <header className="flex flex-col gap-1">
         <h1
           id="funnel-heading"
@@ -379,6 +408,8 @@ export function FunnelAssessment({
           ) : null}
         </>
       ) : null}
+        </>
+      )}
     </Wrapper>
   );
 }

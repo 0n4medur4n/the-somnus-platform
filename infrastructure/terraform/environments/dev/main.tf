@@ -313,6 +313,8 @@ module "run_morpheo" {
     # plan?» (owner decision 2026-12-01, ADR 0022 amendment). Set here, not left
     # to a code default; "false" would bring back a Z2 with no explanation.
     REPORT_V3_ENABLED = "true"
+    # Paediatric funnel (protocol v0.4). Results stay pending paediatric review.
+    KIDS_FUNNEL_ENABLED = "true"
   }
   secret_env_vars = {
     DATABASE_URL = { secret_id = "morpheo-db-url", version = "latest" }

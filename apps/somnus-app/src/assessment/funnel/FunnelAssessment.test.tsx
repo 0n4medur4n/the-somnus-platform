@@ -9,6 +9,7 @@ const edgeMock = vi.hoisted(() => ({
   getConsentStatus: vi.fn(),
   recordConsent: vi.fn(),
   startFunnel: vi.fn(),
+  startKids: vi.fn(),
   getFunnel: vi.fn(),
   answerFunnel: vi.fn(),
   backFunnel: vi.fn(),
@@ -174,6 +175,48 @@ describe("FunnelAssessment", () => {
     await user.click(screen.getByRole("button", { name: es("funnel.actions.continue") }));
     expect(edgeMock.answerFunnel).toHaveBeenCalledWith("f-1", { key: "AGE", value: 52 }, false);
     expect(await screen.findByRole("heading", { name: "¿S1?" })).toBeVisible();
+  });
+
+  it("an age under 18 opens the kids questionnaire and does not answer the adult engine", async () => {
+    const user = userEvent.setup();
+    edgeMock.startKids.mockResolvedValue({
+      sessionId: "k-1",
+      status: "open",
+      revision: 2,
+      population: "kids",
+      instrument: "BEARS",
+      stage: "F0",
+      step: {
+        key: "danger",
+        questionId: "danger",
+        kind: "ask",
+        type: "bool",
+        text: "¿Peligro ahora?",
+        options: [],
+        minimum: null,
+        maximum: null,
+        unit: null,
+        allowAbsence: true,
+        extraction: null,
+      },
+      result: null,
+      urgentHelp: "Si hay peligro ahora, llama al 112.",
+    });
+    renderWithProviders(<FunnelAssessment />);
+    await startInterview(user);
+    await user.type(await screen.findByLabelText("años"), "8");
+    await user.click(screen.getByRole("button", { name: es("funnel.actions.continue") }));
+    expect(edgeMock.answerFunnel).not.toHaveBeenCalled();
+    expect(await screen.findByRole("note")).toHaveTextContent(es("kids.badge"));
+    await user.click(screen.getByRole("checkbox", { name: es("kids.guardian") }));
+    await user.click(screen.getByRole("button", { name: es("kids.actions.continue") }));
+    expect(edgeMock.startKids).toHaveBeenCalledWith({
+      consentGiven: true,
+      guardianConfirmed: true,
+      ageMonths: 96,
+      locale: "es",
+    });
+    expect(await screen.findByRole("heading", { name: "¿Peligro ahora?" })).toBeVisible();
   });
 
   it("shows the safety questions in their own look, with the red button at its largest", async () => {

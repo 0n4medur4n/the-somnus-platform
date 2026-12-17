@@ -12,6 +12,7 @@ import {
   TernaryValueSchema,
 } from "./enums.js";
 import { FUNNEL_CONTRACT_SCHEMAS } from "./funnel.js";
+import { KIDS_CONTRACT_SCHEMAS } from "./kids.js";
 import {
   AccountAssessmentsDeleteRequestSchema,
   MaintenanceDeleteRequestSchema,
@@ -225,8 +226,9 @@ export const MORPHEO_CONTRACT_SCHEMAS = {
   UserAssessmentsResponse: UserAssessmentsResponseSchema,
   OwnAssessment: OwnAssessmentSchema,
   OwnAssessmentsResponse: OwnAssessmentsResponseSchema,
-  // The v2 interview (embudo v0.2).
+  // The v2 interview (embudo v0.2) and the paediatric funnel.
   ...FUNNEL_CONTRACT_SCHEMAS,
+  ...KIDS_CONTRACT_SCHEMAS,
   // Its case records (ADR 0024).
   ...CASE_CONTRACT_SCHEMAS,
 } as const;

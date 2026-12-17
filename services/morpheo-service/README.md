@@ -127,6 +127,16 @@ so it can go live first (it does, on merge). ADR 0022, amendment of 01/12/2026.
 
 Tests never call a model: they replay `tests/fixtures/ai/recordings_v2.json`.
 
+### Morpheo Kids
+
+`src/morpheo/kids/` is the paediatric funnel (protocol v0.4). It does not change
+the adult engine. An age under 18 at the first question starts it: under 30
+months the adapted BISQ path, from 30 months to 17 years the adapted BEARS path.
+The model only proposes readings of free text, kept after the guardian confirms
+them, and may rephrase the approved closing lines. It never sets urgency.
+Every result is stamped `pending_pediatric_review`. `KIDS_FUNNEL_ENABLED=false`
+refuses to open a session. Anonymous sessions share the 30-day deletion.
+
 ```bash
 uv run python -m morpheo.ai.record --stand-in   # recordings from the gold labels (no model)
 uv run python -m morpheo.ai.record              # real outputs: needs OPENAI_API_KEY (synthetic texts only)

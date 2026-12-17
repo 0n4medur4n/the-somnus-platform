@@ -178,6 +178,28 @@ export {
   FunnelTextSchema,
 } from "./funnel.js";
 export {
+  KIDS_CONTRACT_SCHEMAS,
+  KIDS_LOCALES,
+  type KidsAnswerRequest,
+  KidsAnswerRequestSchema,
+  type KidsCreateRequest,
+  KidsCreateRequestSchema,
+  type KidsDecision,
+  KidsDecisionSchema,
+  type KidsExtraction,
+  KidsExtractionSchema,
+  type KidsOption,
+  KidsOptionSchema,
+  type KidsResult,
+  KidsResultSchema,
+  type KidsRewindRequest,
+  KidsRewindRequestSchema,
+  type KidsState,
+  KidsStateSchema,
+  type KidsStep,
+  KidsStepSchema,
+} from "./kids.js";
+export {
   FREE_TEXT_MAX_LENGTH,
   findIdentifyingData,
   IDENTIFYING_DATA_KINDS,

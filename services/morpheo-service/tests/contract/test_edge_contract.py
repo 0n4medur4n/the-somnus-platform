@@ -84,6 +84,10 @@ def test_all_schema_artifacts_are_present() -> None:
         "FunnelCaseStatsRequest",
         "FunnelCaseStats",
         "FunnelCaseBackfillResult",
+        "KidsState",
+        "KidsCreateRequest",
+        "KidsAnswerRequest",
+        "KidsRewindRequest",
     }
     present = {path.stem for path in SCHEMA_DIR.glob("*.json")}
     assert expected <= present
@@ -486,3 +490,72 @@ def test_the_own_sessions_list_conforms() -> None:
         ]
     )
     jsonschema.validate(_dump(listed), _schema("FunnelOwnSessions"))
+
+
+def test_kids_contract_matches_the_guardian_interview() -> None:
+    from morpheo.schemas.kids import (
+        KidsAnswerRequestDTO,
+        KidsCreateRequestDTO,
+        KidsResultDTO,
+        KidsStateDTO,
+        KidsStepDTO,
+    )
+
+    created = KidsCreateRequestDTO(
+        consent_given=True, age_months=40, guardian_confirmed=True, locale="es"
+    )
+    jsonschema.validate(_dump(created), _schema("KidsCreateRequest"))
+    answered = KidsAnswerRequestDTO(key="danger", revision=2, value=False)
+    jsonschema.validate(_dump(answered), _schema("KidsAnswerRequest"))
+    state = KidsStateDTO(
+        session_id="k-1",
+        status="stopped",
+        revision=3,
+        population="kids",
+        instrument="BEARS",
+        stage=None,
+        step=None,
+        urgent_help="Si hay peligro ahora, llama al 112.",
+        result=KidsResultDTO(
+            version="0.4.0-draft",
+            content_sha256="abc",
+            instrument="BEARS",
+            priority="U0",
+            completeness="UX",
+            screen=None,
+            routes=[],
+            messages=["Busca asistencia de emergencia ahora. En España llama al 112."],
+            narrative=None,
+            closure=[],
+            diary_status="not_offered",
+            confirmed=False,
+            handoff=None,
+            blocked=None,
+            clinical_status="pending_pediatric_review",
+            limits="Esto orienta.",
+            criterion_f="pending",
+            etiology="undetermined",
+        ),
+    )
+    jsonschema.validate(_dump(state), _schema("KidsState"))
+    asking = state.model_copy(
+        update={
+            "status": "open",
+            "result": None,
+            "stage": "F0",
+            "step": KidsStepDTO(
+                key="danger",
+                question_id="danger",
+                kind="ask",
+                type="bool",
+                text="¿Peligro?",
+                options=[],
+                minimum=None,
+                maximum=None,
+                unit=None,
+                allow_absence=True,
+                extraction=None,
+            ),
+        }
+    )
+    jsonschema.validate(_dump(asking), _schema("KidsState"))
