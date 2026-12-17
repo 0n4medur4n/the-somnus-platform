@@ -245,169 +245,171 @@ export function FunnelAssessment({
         />
       ) : (
         <>
-      <header className="flex flex-col gap-1">
-        <h1
-          id="funnel-heading"
-          ref={heading}
-          tabIndex={-1}
-          className="text-2xl font-semibold sm:text-3xl"
-        >
-          {t("funnel.title")}
-        </h1>
-        {atResult ? null : <p className="text-somnus-subtle">{t("funnel.intro")}</p>}
-      </header>
-
-      {phase === "loading" ? <p role="status">{t("funnel.loading")}</p> : null}
-
-      {phase === "consent" ? (
-        <section
-          aria-labelledby="funnel-consent-heading"
-          className="somnus-fade-in flex flex-col gap-5 rounded-2xl border border-somnus-muted/30 bg-somnus-surface/40 p-5 shadow-lg shadow-black/20 sm:p-7"
-        >
-          <div className="flex flex-col gap-1">
-            <h2 id="funnel-consent-heading" className="text-xl font-semibold">
-              {t("assessment.consent.legend")}
-            </h2>
-            <p className="text-somnus-subtle">{t("assessment.consent.intro")}</p>
-          </div>
-          {legalQuery.isPending ? (
-            <p role="status">{t("legal.loading")}</p>
-          ) : !healthDocument ? (
-            <div className="flex flex-col gap-2">
-              <p role="alert" className="text-somnus-danger">
-                {t("legal.loadError")}
-              </p>
-              <div>
-                <Button variant="secondary" onClick={() => void legalQuery.refetch()}>
-                  {t("legal.retry")}
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <>
-              <LegalDocument
-                document={healthDocument}
-                {...(alreadySigned?.consentedAt ? { signedAt: alreadySigned.consentedAt } : {})}
-                scrollable
-              />
-              {alreadySigned?.consentedAt ? (
-                <p role="status" className="text-somnus-success">
-                  {t("assessment.consent.alreadySigned", {
-                    date: formatDateTime(alreadySigned.consentedAt, locale),
-                  })}
-                </p>
-              ) : (
-                <ChoiceCard
-                  type="checkbox"
-                  checked={consentGiven}
-                  onChange={(event) => setConsentGiven(event.target.checked)}
-                  label={t("assessment.consent.label")}
-                  hint={
-                    isAuthenticated
-                      ? t("assessment.consent.recordedHint")
-                      : t("funnel.consent.anonymousHint")
-                  }
-                />
-              )}
-              <p className="text-sm text-somnus-subtle">{t("assessment.consent.note")}</p>
-            </>
-          )}
-          {error ? <ErrorLine reason={error} /> : null}
-          <div className="border-t border-somnus-muted/30 pt-5">
-            <Button
-              onClick={() => void start()}
-              disabled={!healthDocument || busy || (!consentGiven && alreadySigned === undefined)}
+          <header className="flex flex-col gap-1">
+            <h1
+              id="funnel-heading"
+              ref={heading}
+              tabIndex={-1}
+              className="text-2xl font-semibold sm:text-3xl"
             >
-              {t("funnel.actions.start")}
-            </Button>
-          </div>
-        </section>
-      ) : null}
+              {t("funnel.title")}
+            </h1>
+            {atResult ? null : <p className="text-somnus-subtle">{t("funnel.intro")}</p>}
+          </header>
 
-      {(phase === "interview" || phase === "correct") && interview ? (
-        <>
-          <EmergencyButton emergency={interview.emergency} prominent={emergencyProminent} />
-          <FunnelProgress
-            phase={step ? step.phase : "result"}
-            answered={step ? step.answeredCount : interview.history.length}
-          />
-          {error ? <ErrorLine reason={error} /> : null}
+          {phase === "loading" ? <p role="status">{t("funnel.loading")}</p> : null}
 
-          {phase === "correct" ? (
+          {phase === "consent" ? (
             <section
-              aria-labelledby="funnel-correct-heading"
-              className="flex flex-col gap-4 rounded-2xl border border-somnus-muted/30 bg-somnus-surface/40 p-5 sm:p-7"
+              aria-labelledby="funnel-consent-heading"
+              className="somnus-fade-in flex flex-col gap-5 rounded-2xl border border-somnus-muted/30 bg-somnus-surface/40 p-5 shadow-lg shadow-black/20 sm:p-7"
             >
-              <h2 id="funnel-correct-heading" className="text-xl font-semibold">
-                {t("funnel.correct.title")}
-              </h2>
-              <p className="text-somnus-subtle">{t("funnel.correct.intro")}</p>
-              <ol className="flex flex-col gap-3">
-                {interview.history
-                  .filter((item) => item.key !== "Z1")
-                  .map((item) => (
-                    <li
-                      key={item.key}
-                      className="flex flex-col gap-2 rounded-lg border border-somnus-muted/30 p-3 sm:flex-row sm:items-start sm:justify-between"
-                    >
-                      <div className="flex flex-col gap-1">
-                        <span className="text-sm text-somnus-subtle">{item.question}</span>
-                        <span className="font-medium">{item.answer}</span>
-                      </div>
-                      <Button
-                        variant="secondary"
-                        disabled={busy}
-                        onClick={() => rewind(item.key)}
-                        aria-label={`${t("funnel.actions.change")}: ${item.question}`}
-                      >
-                        {t("funnel.actions.change")}
-                      </Button>
-                    </li>
-                  ))}
-              </ol>
-              <div>
-                <Button variant="secondary" onClick={() => setPhase("interview")}>
-                  {t("funnel.actions.backToSummary")}
+              <div className="flex flex-col gap-1">
+                <h2 id="funnel-consent-heading" className="text-xl font-semibold">
+                  {t("assessment.consent.legend")}
+                </h2>
+                <p className="text-somnus-subtle">{t("assessment.consent.intro")}</p>
+              </div>
+              {legalQuery.isPending ? (
+                <p role="status">{t("legal.loading")}</p>
+              ) : !healthDocument ? (
+                <div className="flex flex-col gap-2">
+                  <p role="alert" className="text-somnus-danger">
+                    {t("legal.loadError")}
+                  </p>
+                  <div>
+                    <Button variant="secondary" onClick={() => void legalQuery.refetch()}>
+                      {t("legal.retry")}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <LegalDocument
+                    document={healthDocument}
+                    {...(alreadySigned?.consentedAt ? { signedAt: alreadySigned.consentedAt } : {})}
+                    scrollable
+                  />
+                  {alreadySigned?.consentedAt ? (
+                    <p role="status" className="text-somnus-success">
+                      {t("assessment.consent.alreadySigned", {
+                        date: formatDateTime(alreadySigned.consentedAt, locale),
+                      })}
+                    </p>
+                  ) : (
+                    <ChoiceCard
+                      type="checkbox"
+                      checked={consentGiven}
+                      onChange={(event) => setConsentGiven(event.target.checked)}
+                      label={t("assessment.consent.label")}
+                      hint={
+                        isAuthenticated
+                          ? t("assessment.consent.recordedHint")
+                          : t("funnel.consent.anonymousHint")
+                      }
+                    />
+                  )}
+                  <p className="text-sm text-somnus-subtle">{t("assessment.consent.note")}</p>
+                </>
+              )}
+              {error ? <ErrorLine reason={error} /> : null}
+              <div className="border-t border-somnus-muted/30 pt-5">
+                <Button
+                  onClick={() => void start()}
+                  disabled={
+                    !healthDocument || busy || (!consentGiven && alreadySigned === undefined)
+                  }
+                >
+                  {t("funnel.actions.start")}
                 </Button>
               </div>
             </section>
-          ) : step ? (
+          ) : null}
+
+          {(phase === "interview" || phase === "correct") && interview ? (
             <>
-              <StepView
-                key={step.key}
-                step={step}
-                sessionId={interview.sessionId}
-                busy={busy}
-                onAnswer={answer}
-                onCorrect={() => setPhase("correct")}
+              <EmergencyButton emergency={interview.emergency} prominent={emergencyProminent} />
+              <FunnelProgress
+                phase={step ? step.phase : "result"}
+                answered={step ? step.answeredCount : interview.history.length}
               />
-              {step.answeredCount > 0 ? (
-                <div>
-                  <Button variant="secondary" disabled={busy} onClick={back}>
-                    {t("funnel.actions.back")}
-                  </Button>
-                </div>
+              {error ? <ErrorLine reason={error} /> : null}
+
+              {phase === "correct" ? (
+                <section
+                  aria-labelledby="funnel-correct-heading"
+                  className="flex flex-col gap-4 rounded-2xl border border-somnus-muted/30 bg-somnus-surface/40 p-5 sm:p-7"
+                >
+                  <h2 id="funnel-correct-heading" className="text-xl font-semibold">
+                    {t("funnel.correct.title")}
+                  </h2>
+                  <p className="text-somnus-subtle">{t("funnel.correct.intro")}</p>
+                  <ol className="flex flex-col gap-3">
+                    {interview.history
+                      .filter((item) => item.key !== "Z1")
+                      .map((item) => (
+                        <li
+                          key={item.key}
+                          className="flex flex-col gap-2 rounded-lg border border-somnus-muted/30 p-3 sm:flex-row sm:items-start sm:justify-between"
+                        >
+                          <div className="flex flex-col gap-1">
+                            <span className="text-sm text-somnus-subtle">{item.question}</span>
+                            <span className="font-medium">{item.answer}</span>
+                          </div>
+                          <Button
+                            variant="secondary"
+                            disabled={busy}
+                            onClick={() => rewind(item.key)}
+                            aria-label={`${t("funnel.actions.change")}: ${item.question}`}
+                          >
+                            {t("funnel.actions.change")}
+                          </Button>
+                        </li>
+                      ))}
+                  </ol>
+                  <div>
+                    <Button variant="secondary" onClick={() => setPhase("interview")}>
+                      {t("funnel.actions.backToSummary")}
+                    </Button>
+                  </div>
+                </section>
+              ) : step ? (
+                <>
+                  <StepView
+                    key={step.key}
+                    step={step}
+                    sessionId={interview.sessionId}
+                    busy={busy}
+                    onAnswer={answer}
+                    onCorrect={() => setPhase("correct")}
+                  />
+                  {step.answeredCount > 0 ? (
+                    <div>
+                      <Button variant="secondary" disabled={busy} onClick={back}>
+                        {t("funnel.actions.back")}
+                      </Button>
+                    </div>
+                  ) : null}
+                  {step.panel ? <StepPanel panel={step.panel} /> : null}
+                </>
+              ) : interview.result ? (
+                <>
+                  <FunnelResultView
+                    result={interview.result}
+                    sessionId={interview.sessionId}
+                    owned={interview.owned}
+                    signedIn={isAuthenticated}
+                    caseCode={interview.caseCode}
+                  />
+                  <div>
+                    <Button variant="secondary" onClick={restart}>
+                      {t("funnel.actions.restart")}
+                    </Button>
+                  </div>
+                </>
               ) : null}
-              {step.panel ? <StepPanel panel={step.panel} /> : null}
-            </>
-          ) : interview.result ? (
-            <>
-              <FunnelResultView
-                result={interview.result}
-                sessionId={interview.sessionId}
-                owned={interview.owned}
-                signedIn={isAuthenticated}
-                caseCode={interview.caseCode}
-              />
-              <div>
-                <Button variant="secondary" onClick={restart}>
-                  {t("funnel.actions.restart")}
-                </Button>
-              </div>
             </>
           ) : null}
-        </>
-      ) : null}
         </>
       )}
     </Wrapper>

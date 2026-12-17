@@ -46,6 +46,28 @@ describe("edge (typed edge-api surface)", () => {
       "https://app.example/v1/funnel/sessions/f-1/report.pdf?locale=es",
     );
   });
+  it("sends every step of the kids interview to /v1/kids", () => {
+    const body = {
+      ageMonths: 72,
+      consentGiven: true,
+      guardianConfirmed: true,
+      locale: "es",
+    };
+    void edge.startKids(body as never);
+    expect(post).toHaveBeenCalledWith("/v1/kids/sessions", body);
+    void edge.getKids("k 1", "ca");
+    expect(get).toHaveBeenCalledWith("/v1/kids/sessions/k%201?locale=ca");
+    const answer = { key: "danger", revision: 2, value: false };
+    void edge.answerKids("k-1", answer as never, "es");
+    expect(post).toHaveBeenCalledWith("/v1/kids/sessions/k-1/answers?locale=es", answer);
+    void edge.backKids("k-1", "en");
+    expect(post).toHaveBeenCalledWith("/v1/kids/sessions/k-1/back?locale=en");
+    void edge.rewindKids("k-1", "bed", 4, "fr");
+    expect(post).toHaveBeenCalledWith("/v1/kids/sessions/k-1/rewind?locale=fr", {
+      key: "bed",
+      revision: 4,
+    });
+  });
   it("createSession posts the id token", () => {
     void edge.createSession("id-token");
     expect(post).toHaveBeenCalledWith("/v1/sessions", { idToken: "id-token" });

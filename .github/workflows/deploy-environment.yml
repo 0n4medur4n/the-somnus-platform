@@ -103,15 +103,30 @@ jobs:
               *) echo "unknown service"; exit 1 ;;
             esac
             echo "::group::deploy $svc -> $TARGET_ENV"
-            revision="$(gcloud run deploy "$svc" \
-              --image "${image_host}/${svc}:${IMAGE_TAG}" \
-              --region "$REGION" \
-              --project "$PROJECT_ID" \
-              --cpu-throttling \
-              --min-instances=0 \
-              --no-traffic \
-              --format='value(status.latestCreatedRevisionName)' \
-              --quiet)"
+            # Morpheo keeps its schema in the image and does not migrate on the
+            # image command. ci-run-deployer can publish this service and cannot
+            # create a Cloud Run job, so this revision applies the schema and
+            # only then listens. `alembic upgrade head` is idempotent. If it
+            # fails the process never listens, the revision is not Ready, and
+            # traffic stays on the previous one. The shell command is fixed and
+            # prints no database URL and no row.
+            deploy_args=(
+              --image "${image_host}/${svc}:${IMAGE_TAG}"
+              --region "$REGION"
+              --project "$PROJECT_ID"
+              --cpu-throttling
+              --min-instances=0
+              --no-traffic
+              --format=value(status.latestCreatedRevisionName)
+              --quiet
+            )
+            if [ "$svc" = "morpheo-service" ]; then
+              deploy_args+=(--command=/bin/sh)
+              deploy_args+=(
+                --args=-c,"/app/services/morpheo-service/.venv/bin/alembic upgrade head && exec /app/services/morpheo-service/.venv/bin/python -m morpheo.main"
+              )
+            fi
+            revision="$(gcloud run deploy "$svc" "${deploy_args[@]}")"
             ready="False"
             for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
               ready="$(gcloud run revisions describe "$revision" \

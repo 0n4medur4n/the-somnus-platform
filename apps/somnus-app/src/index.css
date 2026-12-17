@@ -177,8 +177,11 @@ body {
 
 /* Morpheo Kids. The teal band stays on screen for the whole paediatric interview. */
 .kids-shell {
-  background:
-    linear-gradient(180deg, color-mix(in srgb, #0f766e 22%, transparent), transparent 240px);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, #0f766e 22%, transparent),
+    transparent 240px
+  );
 }
 .kids-banner {
   display: flex;
