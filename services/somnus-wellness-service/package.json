@@ -12,6 +12,7 @@
     "test": "vitest run --config test/vitest.config.ts",
     "test:coverage": "vitest run --config test/vitest.config.ts --coverage",
     "test:integration": "vitest run --config test/integration/vitest.config.ts --coverage",
+    "test:tidb-scratch": "vitest run --config test/tidb-scratch/vitest.config.ts",
     "generate:openapi": "node --import @swc-node/register/esm-register scripts/generate-openapi.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --import @swc-node/register/esm-register scripts/migrate.ts up",
