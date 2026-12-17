@@ -119,7 +119,7 @@ lines between them:
 [consent] 0007 up: the four ENUMs have 7 values; a second up is a no-op
 [consent] 0007 down with no row using the value: accepted, ENUMs back to 6 values
 [consent] 0007 up again (after removing its Drizzle journal row): 7 values
-[consent] 0007 down while a receipt uses the value: refused, nothing changed
+[consent] 0007 down while a receipt uses the value: refused (ER_DUP_ENTRY, guard table), nothing changed
 ```
 
 A failed check is marked with `×` and shows either the expected and actual
@@ -134,6 +134,18 @@ for on TiDB:
 - **E:** if the down's `ALTER ... MODIFY COLUMN` fails (for example with 8200,
   unsupported modify column), shrinking the ENUM does not work on this TiDB
   version. Then 0007's down path is not usable live.
+- **E, the refused down:** in a duplicate-entry error, TiDB Cloud shows the
+  value as `'?'` (`Duplicate entry '?' for key ...`), so the reason the guard
+  inserts (for example `a consent receipt uses wellness_data_processing`) is
+  not in the message, as it is on MySQL. The check therefore recognises the
+  refusal by its effect: error code `ER_DUP_ENTRY`, the guard table
+  `__down_0007_guard` still there (it is dropped only when every guard
+  passes, so the refusal came from a guard), and the four ENUMs unchanged.
+  On TiDB the error does not say which reason stopped the down. Whenever
+  this down is refused on TiDB, look at the rows by hand to know that:
+  which of `consent_receipts`,
+  `legal_documents` and `consent_audit_events` has a row with
+  `purpose_key = 'wellness_data_processing'`.
 - **A refusal** starts with `TiDB scratch check refused:` and names the rule.
   Nothing was created.
 
