@@ -63,10 +63,22 @@ describe("CSRF exemptions", () => {
     for (const path of [
       "/v1/sessions",
       "/v1/auth/email-link",
+      "/v1/passkeys/authentication/options",
+      "/v1/passkeys/authentication",
       "/v1/assessments",
       "/v1/assessments/x/answers",
     ]) {
       expect(isCsrfExempt(path), path).toBe(true);
     }
+  });
+
+  it("exempts passkey sign-in exactly, and keeps registration behind the session", () => {
+    expect(isCsrfExempt("/v1/passkeys/authentication/options")).toBe(true);
+    expect(isCsrfExempt("/v1/passkeys/authentication")).toBe(true);
+    expect(isCsrfExempt("/v1/passkeys/authentication/")).toBe(false);
+    expect(isCsrfExempt("/v1/passkeys/authentication/extra")).toBe(false);
+    expect(isCsrfExempt("/v1/passkeys")).toBe(false);
+    expect(isCsrfExempt("/v1/passkeys/registration/options")).toBe(false);
+    expect(isCsrfExempt("/v1/passkeys/registration")).toBe(false);
   });
 });

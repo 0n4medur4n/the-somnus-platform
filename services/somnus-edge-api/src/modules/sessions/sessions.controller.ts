@@ -22,7 +22,8 @@ import { classifySessionClient, presentedOrigin } from "./classify-session.js";
 import { CurrentSession } from "./current-session.decorator.js";
 import { SessionCreateDto } from "./session.dto.js";
 import { SessionGuard } from "./session.guard.js";
-import { CONSOLE_ABSOLUTE_MS, type SessionRecord, SessionService } from "./session.service.js";
+import { type SessionRecord, SessionService } from "./session.service.js";
+import { sessionCookieOptions } from "./session-cookie.js";
 import { amrFromVerifiedToken, authTimeFromClaim } from "./verified-sign-in.js";
 
 /**
@@ -128,7 +129,7 @@ export class SessionsController {
     reply.setCookie(
       this.config.SESSION_COOKIE_NAME,
       session.sessionId,
-      this.sessionCookieOptions(session),
+      sessionCookieOptions(this.config, session),
     );
 
     return {
@@ -200,20 +201,6 @@ export class SessionsController {
   private issueCsrfToken(reply: FastifyReply, sessionId: string): string {
     reply.header("cache-control", "no-store");
     return csrfTokenFor(sessionId, this.config.COOKIE_SECRET);
-  }
-
-  private sessionCookieOptions(session: SessionRecord) {
-    const maxAge =
-      session.client === "console" ? CONSOLE_ABSOLUTE_MS / 1000 : this.config.SESSION_TTL_SECONDS;
-    return {
-      httpOnly: true,
-      secure: this.config.COOKIE_SECURE,
-      sameSite: session.client === "console" ? "strict" : this.config.COOKIE_SAMESITE,
-      signed: true,
-      path: "/",
-      maxAge,
-      ...(this.config.COOKIE_DOMAIN ? { domain: this.config.COOKIE_DOMAIN } : {}),
-    } as const;
   }
 
   private clearCookieOptions(
