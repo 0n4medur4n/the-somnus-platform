@@ -35,8 +35,12 @@ import {
  * 4. 0007 down with no row using the value: the ENUMs shrink back to 6.
  * 5. Up again, after removing Drizzle's journal row for 0007 (the down file
  *    does not remove it, so without that Drizzle would skip 0007).
- * 6. 0007 down while a receipt uses the value: refused, nothing changed.
- *    The database ends at 0007, up.
+ * 6. 0007 down while a receipt uses the value: refused with ER_DUP_ENTRY,
+ *    the guard table __down_0007_guard still there (the refusal came from a
+ *    guard), the four ENUMs still at 7 values, the purpose and the receipt
+ *    rows still there. The guard's reason text is checked only when the
+ *    message carries it: loopback MySQL shows it, TiDB Cloud shows the
+ *    duplicate value as '?'. The database ends at 0007, up.
  *
  * `say` gets non-secret lines only. A database error leaves through the
  * caller's scratchStep, scrubbed.
@@ -69,17 +73,24 @@ async function enums(pool: Pool): Promise<string[]> {
 
 const valuesOf = (type: string) => (type.match(/'[^']*'/g) ?? []).length;
 
-/** The reason the down gives when it refuses, or the error's code; never the driver message. */
-async function refusalOf(run: Promise<unknown>): Promise<string> {
+/**
+ * How the down ended: its error code, and the guard's reason when the message
+ * carries it. Never the driver message: TiDB Cloud masks the value
+ * ("Duplicate entry '?' for key ..."), loopback MySQL shows it.
+ */
+type Refusal = { code: string; reason: string | undefined };
+
+async function refusalOf(run: Promise<unknown>): Promise<Refusal> {
   try {
     await run;
-    return "not refused";
+    return { code: "not refused", reason: undefined };
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
-    const reason = message.match(/a [a-z ]+ uses wellness_data_processing/)?.[0];
-    if (reason !== undefined) return reason;
     const code = (error as { code?: unknown }).code;
-    return `refused otherwise (${typeof code === "string" ? code : "no code"})`;
+    return {
+      code: typeof code === "string" ? code : "no code",
+      reason: message.match(/a [a-z ]+ uses wellness_data_processing/)?.[0],
+    };
   }
 }
 
@@ -142,21 +153,33 @@ export async function checkConsent0007(
   expect(await countRows(pool, "__drizzle_migrations")).toBe(8);
   say("[consent] 0007 up again (after removing its Drizzle journal row): 7 values");
 
-  // 6. Down while a receipt uses the value: refused, nothing changes.
+  // 6. Down while a receipt uses the value: refused by the guard, nothing changes.
+  // The effect is asserted, not the message: TiDB Cloud shows the duplicate
+  // value as '?', so the reason text is checked only where the message has it.
   const receiptId = UUIDv7();
   await pool.query(
     "INSERT INTO consent_receipts (id, user_id, purpose_key, legal_document_version_id, source) VALUES (?, ?, 'wellness_data_processing', ?, 'scratch')",
     [receiptId, UUIDv7(), UUIDv7()],
   );
   try {
-    expect(await refusalOf(runConsentDownFile(pool, DOWN_0007))).toBe(
-      "a consent receipt uses wellness_data_processing",
-    );
-    expect(await enums(pool)).toEqual(ENUM_COLUMNS.map(() => ENUM_0007));
+    const refusal = await refusalOf(runConsentDownFile(pool, DOWN_0007));
+    expect(refusal.code, "the down must be refused by a duplicate key").toBe("ER_DUP_ENTRY");
+    if (refusal.reason !== undefined) {
+      expect(refusal.reason).toBe("a consent receipt uses wellness_data_processing");
+    }
+    // The guard table is dropped only after every guard passes: still there,
+    // it proves the refusal came from a guard and not from another statement.
+    expect(await tableNames(pool), "the guard table must remain").toContain("__down_0007_guard");
+    const after = await enums(pool);
+    expect(after, "the four ENUMs must be unchanged").toEqual(ENUM_COLUMNS.map(() => ENUM_0007));
+    expect(after.map(valuesOf)).toEqual([7, 7, 7, 7]);
     expect(await countRows(pool, "consent_purposes", `\`key\` = '${WELLNESS}'`)).toBe(1);
+    expect(await countRows(pool, "consent_receipts", `id = '${receiptId}'`)).toBe(1);
   } finally {
     await pool.query("DELETE FROM consent_receipts WHERE id = ?", [receiptId]);
     await pool.query("DROP TABLE IF EXISTS `__down_0007_guard`");
   }
-  say("[consent] 0007 down while a receipt uses the value: refused, nothing changed");
+  say(
+    "[consent] 0007 down while a receipt uses the value: refused (ER_DUP_ENTRY, guard table), nothing changed",
+  );
 }
