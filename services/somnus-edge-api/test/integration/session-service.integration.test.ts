@@ -2,7 +2,7 @@ import { UUIDv7 } from "@somnus/api-contracts";
 import { Timestamp } from "firebase-admin/firestore";
 import { beforeEach, describe, expect, it } from "vitest";
 import { FirebaseService } from "../../src/infrastructure/firebase/firebase.service.js";
-import { EMAIL_LINK_AMR } from "../../src/modules/sessions/classify-session.js";
+import { EMAIL_LINK_AMR, PASSKEY_AMR } from "../../src/modules/sessions/classify-session.js";
 import {
   CONSOLE_ABSOLUTE_MS,
   CONSOLE_IDLE_MS,
@@ -320,6 +320,106 @@ describe("SessionService (Firestore-backed session store)", () => {
     expect(read?.amr).toEqual([EMAIL_LINK_AMR]);
     expect(read?.authTime?.toISOString()).toBe(stepUpAt.toISOString());
     expect(read?.stepUpAt?.toISOString()).toBe(stepUpAt.toISOString());
+  });
+});
+
+describe("passkey credential id on the session document", () => {
+  const firebase = new FirebaseService(TEST_PROJECT_ID, TEST_PROJECT_ID);
+  const sessions = new SessionService(firebase);
+  const now = new Date("2026-12-16T12:00:00.000Z");
+
+  beforeEach(async () => {
+    await clearFirestoreEmulator();
+  });
+
+  function create(input: {
+    client: "console" | "app";
+    amr: readonly string[];
+    authTime?: Date;
+    passkeyCredentialId?: string;
+  }) {
+    return sessions.create({
+      firebaseUid: "firebase-passkey",
+      email: "person@example.com",
+      ttlSeconds: 7 * 24 * 60 * 60,
+      now,
+      client: input.client,
+      amr: input.amr,
+      authTime: input.authTime ?? now,
+      stepUpAt: null,
+      ...(input.passkeyCredentialId === undefined
+        ? {}
+        : { passkeyCredentialId: input.passkeyCredentialId }),
+    });
+  }
+
+  it("stores the credential id only on a console passkey session", async () => {
+    const passkey = await create({
+      client: "console",
+      amr: [PASSKEY_AMR],
+      passkeyCredentialId: "cred-passkey",
+    });
+    const stored = await firebase.firestore.collection("sessions").doc(passkey.sessionId).get();
+    expect(stored.data()?.["passkeyCredentialId"]).toBe("cred-passkey");
+    expect(stored.data()?.["amr"]).toEqual([PASSKEY_AMR]);
+    expect(stored.data()?.["client"]).toBe("console");
+    expect(stored.data()?.["stepUpAt"]).toBeNull();
+    expect(stored.data()?.["authTime"]).toEqual(Timestamp.fromDate(now));
+    const loaded = await sessions.validate(passkey.sessionId, now);
+    expect(loaded?.passkeyCredentialId).toBe("cred-passkey");
+
+    const link = await create({
+      client: "console",
+      amr: [EMAIL_LINK_AMR],
+      passkeyCredentialId: "cred-should-not-stick",
+    });
+    const linkDoc = await firebase.firestore.collection("sessions").doc(link.sessionId).get();
+    expect(linkDoc.data()).not.toHaveProperty("passkeyCredentialId");
+    expect(await sessions.validate(link.sessionId, now)).not.toHaveProperty("passkeyCredentialId");
+
+    const app = await create({
+      client: "app",
+      amr: [PASSKEY_AMR],
+      passkeyCredentialId: "cred-app",
+    });
+    const appDoc = await firebase.firestore.collection("sessions").doc(app.sessionId).get();
+    expect(appDoc.data()).not.toHaveProperty("passkeyCredentialId");
+  });
+
+  it("counts the 10 hour limit from authTime", async () => {
+    const authTime = new Date(now.getTime() - 60 * 60 * 1000);
+    const created = await create({ client: "console", amr: [PASSKEY_AMR], authTime });
+    expect(created.expiresAt.getTime()).toBe(authTime.getTime() + CONSOLE_ABSOLUTE_MS);
+    const justInside = new Date(authTime.getTime() + CONSOLE_ABSOLUTE_MS - 1000);
+    await firebase.firestore
+      .collection("sessions")
+      .doc(created.sessionId)
+      .update({
+        lastSeenAt: Timestamp.fromDate(justInside),
+      });
+    expect(await sessions.validate(created.sessionId, justInside)).not.toBeNull();
+    const atLimit = new Date(authTime.getTime() + CONSOLE_ABSOLUTE_MS);
+    await firebase.firestore
+      .collection("sessions")
+      .doc(created.sessionId)
+      .update({
+        lastSeenAt: Timestamp.fromDate(atLimit),
+      });
+    expect(await sessions.validate(created.sessionId, atLimit)).toBeNull();
+  });
+
+  it("ignores a credential id that is not a non-empty string", async () => {
+    const created = await create({
+      client: "console",
+      amr: [PASSKEY_AMR],
+      passkeyCredentialId: "cred-passkey",
+    });
+    await firebase.firestore.collection("sessions").doc(created.sessionId).update({
+      passkeyCredentialId: "",
+    });
+    expect(await sessions.validate(created.sessionId, now)).not.toHaveProperty(
+      "passkeyCredentialId",
+    );
   });
 });
 

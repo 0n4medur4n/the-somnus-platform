@@ -3,7 +3,7 @@ import { UUIDv7 } from "@somnus/api-contracts";
 import { ErrorCode, SomnusError } from "@somnus/errors";
 import { Timestamp } from "firebase-admin/firestore";
 import { FirebaseService } from "../../infrastructure/firebase/firebase.service.js";
-import { type SessionClient } from "./classify-session.js";
+import { PASSKEY_AMR, type SessionClient } from "./classify-session.js";
 
 /** Firestore collection holding server-side sessions (build plan §9: short-lived session lookup). */
 const SESSIONS_COLLECTION = "sessions";
@@ -61,12 +61,17 @@ export type SessionRecord = {
    * back: a missing `client` is not an app session and not a console one.
    */
   client?: SessionClient;
-  /** How the person signed in. `email_link` for the current sign-in route. */
+  /** How the person signed in. `email_link` or `passkey`. */
   amr?: readonly string[];
   /** When that sign-in was verified. Not moved by a later read or by step-up. */
   authTime?: Date;
   /** Null until a step-up is recorded. Absent on older documents. */
   stepUpAt?: Date | null;
+  /**
+   * The passkey that created this session. Absent on link sessions and on
+   * documents written before passkey sign-in. Never written for any other amr.
+   */
+  passkeyCredentialId?: string;
   /**
    * Last console request that was allowed to move the idle window.
    * Absent on web sessions and on documents written before this field.
@@ -87,6 +92,7 @@ type SessionDoc = {
   authTime?: Timestamp;
   stepUpAt?: Timestamp | null;
   lastSeenAt?: Timestamp;
+  passkeyCredentialId?: string;
 };
 
 /**
@@ -126,6 +132,12 @@ export class SessionService {
     amr: readonly string[];
     authTime: Date;
     stepUpAt: Date | null;
+    /**
+     * Stored only when this create is a console passkey session. Any other
+     * caller, including a link session that passes one, leaves the document
+     * without the field.
+     */
+    passkeyCredentialId?: string;
     /** The request's correlation id, when this create is serving an HTTP call. */
     correlationId?: string;
   }): Promise<SessionRecord> {
@@ -148,6 +160,7 @@ export class SessionService {
       absoluteEnd !== null && absoluteEnd.getTime() < ttlEnd.getTime() ? absoluteEnd : ttlEnd;
     const sessionId = UUIDv7();
     const amr = [...input.amr];
+    const passkeyCredentialId = passkeyCredentialFor(input.client, amr, input.passkeyCredentialId);
     const doc: SessionDoc = {
       firebaseUid: input.firebaseUid,
       email: input.email,
@@ -161,6 +174,7 @@ export class SessionService {
       authTime: Timestamp.fromDate(input.authTime),
       stepUpAt: input.stepUpAt === null ? null : Timestamp.fromDate(input.stepUpAt),
       ...(input.client === "console" ? { lastSeenAt: Timestamp.fromDate(now) } : {}),
+      ...(passkeyCredentialId === undefined ? {} : { passkeyCredentialId }),
     };
     await this.collection.doc(sessionId).set(doc);
     return {
@@ -177,6 +191,7 @@ export class SessionService {
       authTime: input.authTime,
       stepUpAt: input.stepUpAt,
       ...(input.client === "console" ? { lastSeenAt: now } : {}),
+      ...(passkeyCredentialId === undefined ? {} : { passkeyCredentialId }),
     };
   }
 
@@ -216,6 +231,7 @@ export class SessionService {
     const amr = recordedAmr(raw["amr"]);
     const authTime = recordedTime(raw["authTime"]);
     const stepUpAt = recordedStepUp(raw["stepUpAt"]);
+    const passkeyCredentialId = recordedPasskeyCredential(raw["passkeyCredentialId"]);
     const storedLastSeen = recordedTime(raw["lastSeenAt"]);
     let lastSeenAt = storedLastSeen;
     if (client === "console") {
@@ -239,6 +255,7 @@ export class SessionService {
       ...(amr === undefined ? {} : { amr }),
       ...(authTime === undefined ? {} : { authTime }),
       ...(stepUpAt === undefined ? {} : { stepUpAt }),
+      ...(passkeyCredentialId === undefined ? {} : { passkeyCredentialId }),
       ...(client === "console" && lastSeenAt !== undefined ? { lastSeenAt } : {}),
     };
   }
@@ -299,6 +316,27 @@ function recordedAmr(value: unknown): string[] | undefined {
 function recordedTime(value: unknown): Date | undefined {
   if (value instanceof Timestamp) return value.toDate();
   return undefined;
+}
+
+/**
+ * A passkey session stores the credential id that created it. A link session
+ * and an older document have no such field. Anything that is not that string
+ * is ignored, so a bad value cannot become one.
+ */
+function passkeyCredentialFor(
+  client: SessionClient,
+  amr: readonly string[],
+  credentialId: string | undefined,
+): string | undefined {
+  if (client !== "console") return undefined;
+  if (amr.length !== 1 || amr[0] !== PASSKEY_AMR) return undefined;
+  if (typeof credentialId !== "string" || credentialId.length === 0) return undefined;
+  return credentialId;
+}
+
+function recordedPasskeyCredential(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length === 0) return undefined;
+  return value;
 }
 
 /** Null is a recorded "no step-up". Absent stays absent. Anything else is ignored. */
