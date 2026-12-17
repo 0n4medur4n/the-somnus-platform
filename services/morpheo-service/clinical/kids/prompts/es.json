@@ -1,0 +1,26 @@
+{
+  "options": {
+    "perception": {
+      "none": "No es un problema",
+      "minor": "Es un problema menor",
+      "major": "Es importante"
+    },
+    "placed": {
+      "back": "Boca arriba",
+      "side": "De lado",
+      "tummy": "Boca abajo",
+      "varies": "Varía"
+    },
+    "roll": {
+      "none": "Aún no lo intenta",
+      "attempt": "Intenta girarse",
+      "one": "Gira en un solo sentido",
+      "both": "Gira en ambos sentidos"
+    }
+  },
+  "ui": {
+    "urgent": "Si hay peligro ahora, llama al 112.",
+    "limits": "Esto orienta a quien cuida. No es un diagnóstico ni descarta una enfermedad. Pediatría decide.",
+    "summary": "Esto es lo que se desprende de lo que has contado."
+  }
+}

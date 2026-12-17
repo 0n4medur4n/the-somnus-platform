@@ -12,6 +12,7 @@ from fastapi import APIRouter
 from morpheo.api.dependencies import SessionDep
 from morpheo.repositories.assessment import AssessmentRepository
 from morpheo.repositories.funnel import FunnelRepository
+from morpheo.repositories.kids import KidsRepository
 from morpheo.schemas.maintenance import (
     AccountAssessmentsDeleteRequestDTO,
     MaintenanceDeleteRequestDTO,
@@ -32,6 +33,8 @@ def delete_unclaimed(
     deleted = AssessmentRepository(session).delete_unclaimed_before(body.before)
     # The v2 interviews of nobody in particular share the 30-day TTL.
     deleted += FunnelRepository(session).delete_anonymous_before(body.before)
+    # Anonymous Kids interviews hold a child's health data. Same 30-day TTL.
+    deleted += KidsRepository(session).delete_anonymous_before(body.before)
     return MaintenanceDeleteResultDTO(deleted=deleted)
 
 
@@ -58,4 +61,5 @@ def delete_user_assessments(
     deleted = AssessmentRepository(session).delete_by_claimed_by(body.user_id)
     # And every v2 interview that was theirs, with its answers.
     deleted += FunnelRepository(session).delete_owned_by(body.user_id)
+    deleted += KidsRepository(session).delete_owned_by(body.user_id)
     return MaintenanceDeleteResultDTO(deleted=deleted)

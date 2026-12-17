@@ -611,5 +611,37 @@
       "removedHint": "No ho tindrem en compte. Si cal, us ho preguntarem més endavant.",
       "saveCorrection": "Desa la correcció"
     }
+  },
+  "kids": {
+    "badge": "Morpheo Kids",
+    "title": "Son infantil",
+    "intro": "Preguntes per a la mare, el pare o el tutor. No parlem amb el menor. No és un diagnòstic.",
+    "monthsTitle": "Mesos a més dels anys",
+    "monthsHint": "{{years}} anys. Afegeix els mesos complerts, de 0 a 11.",
+    "guardian": "Sóc el seu pare, la seva mare o un tutor adult i responc per ell o ella.",
+    "urgent": "Si hi ha perill ara, truca al 112.",
+    "resultTitle": "Orientació",
+    "pendingReview": "Textos pendents de revisió pediàtrica.",
+    "actions": {
+      "continue": "Continua",
+      "back": "Enrere",
+      "yes": "Sí",
+      "no": "No",
+      "unknown": "No ho sé",
+      "notObserved": "No ho he vist",
+      "decline": "Prefereixo no respondre",
+      "restart": "Torna a començar",
+      "keep": "Sí, és així",
+      "drop": "No, treu-ho"
+    },
+    "errors": {
+      "generic": "No s'ha pogut desar. Torna-ho a provar.",
+      "identifying_data": "Treu el correu, el telèfon o el document d'identitat.",
+      "invalid_value": "Aquesta resposta no encaixa en la pregunta.",
+      "revision_conflict": "El qüestionari s'ha actualitzat. Torna-ho a provar.",
+      "guardian_required": "Cal un tutor adult per continuar.",
+      "adult_handoff": "A partir dels 18 anys el qüestionari és el d'adults.",
+      "kids_disabled": "El qüestionari infantil no està disponible ara."
+    }
   }
 }

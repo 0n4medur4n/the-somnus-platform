@@ -1,0 +1,1699 @@
+{
+  "version": "0.4.0-draft",
+  "date": "2026-12-17",
+  "source": "Morpheo_Kids_Protocolo_Embudo_v02.pdf",
+  "production_enabled": false,
+  "locale": "es-ES",
+  "questions": {
+    "danger": {
+      "type": "bool",
+      "prompt": "¿Ahora le cuesta mucho respirar, tiene los labios azulados, apenas responde, convulsiona o hay peligro inmediato de daño para alguien?"
+    },
+    "today": {
+      "type": "bool",
+      "prompt": "¿Ha empeorado de forma brusca, ha tenido una primera posible convulsión ya resuelta o hay dificultades para garantizar cuidados seguros hoy?"
+    },
+    "age": {
+      "type": "int:0:1800",
+      "prompt": "¿Cuántos meses cumplidos tiene? Puedes indicar años y meses."
+    },
+    "guardian": {
+      "type": "bool",
+      "prompt": "¿Eres su padre, madre o tutor adulto autorizado para responder?"
+    },
+    "observer": {
+      "type": "text",
+      "prompt": "¿Quién suele observar cómo duerme?"
+    },
+    "story": {
+      "type": "text",
+      "prompt": "¿Qué te preocupa del sueño y qué te gustaría mejorar?"
+    },
+    "concern": {
+      "type": "bool",
+      "prompt": "¿Hay alguna dificultad de sueño que quieras revisar?"
+    },
+    "preterm": {
+      "type": "bool",
+      "prompt": "¿Nació antes de las 37 semanas?"
+    },
+    "development": {
+      "type": "bool",
+      "prompt": "¿Necesita algún apoyo por su desarrollo o por cómo se comunica?"
+    },
+    "night": {
+      "type": "min",
+      "prompt": "¿Cuánto tiempo duerme realmente durante la noche, descontando el tiempo despierto?"
+    },
+    "nap": {
+      "type": "min",
+      "prompt": "¿Cuánto duerme durante el día sumando todas las siestas?"
+    },
+    "wakes": {
+      "type": "number",
+      "prompt": "¿Cuántas veces se despierta en una noche habitual?"
+    },
+    "waso": {
+      "type": "min",
+      "prompt": "Una vez dormido, ¿cuántos minutos pasa despierto en total antes del despertar final?"
+    },
+    "latency": {
+      "type": "min",
+      "prompt": "¿Cuántos minutos tarda en dormirse desde que intentan que se duerma?"
+    },
+    "onset": {
+      "type": "clock",
+      "prompt": "¿A qué hora suele quedarse dormido por la noche?"
+    },
+    "help": {
+      "type": "text",
+      "prompt": "¿Cómo se queda dormido y qué necesita para volver a dormir?"
+    },
+    "perception": {
+      "type": "none|minor|major",
+      "prompt": "¿Dirías que su sueño no es un problema, es un problema menor o es importante?"
+    },
+    "place": {
+      "type": "text",
+      "prompt": "¿Dónde duerme habitualmente?",
+      "when": [
+        "ge",
+        "age",
+        12
+      ]
+    },
+    "position": {
+      "type": "text",
+      "prompt": "¿En qué posición lo acuestan?",
+      "when": [
+        "ge",
+        "age",
+        12
+      ]
+    },
+    "feeding": {
+      "type": "bool",
+      "prompt": "¿Ha cambiado cómo se alimenta o les preocupa su crecimiento?"
+    },
+    "feeds": {
+      "type": "text",
+      "prompt": "¿Qué suele pasar cuando se despierta para comer o recibir consuelo?"
+    },
+    "bed": {
+      "type": "bool",
+      "prompt": "¿Le cuesta acostarse o quedarse dormido de forma habitual?",
+      "variants": {
+        "30-71": "¿Opone resistencia al acostarse o le cuesta dormirse?",
+        "156-215": "¿Le cuesta dormirse a la hora que desea?"
+      }
+    },
+    "sleepy": {
+      "type": "bool",
+      "prompt": "¿Tiene sueño excesivo durante el día o le cuesta mantenerse despierto?",
+      "variants": {
+        "30-71": "¿Se muestra somnoliento fuera de las siestas habituales?",
+        "156-215": "¿Le cuesta mantenerse despierto en clase o en otras actividades?"
+      }
+    },
+    "awake": {
+      "type": "bool",
+      "prompt": "¿Los despertares nocturnos o demasiado tempranos le causan dificultades?",
+      "variants": {
+        "30-71": "¿Se despierta a menudo y necesita ayuda para retomar el sueño de forma problemática?",
+        "156-215": "¿Se desvela o despierta antes de lo deseado y le cuesta volver a dormir?"
+      }
+    },
+    "schedule": {
+      "type": "bool",
+      "prompt": "¿Sus horarios son irregulares hasta el punto de afectar el descanso?",
+      "variants": {
+        "30-71": "¿Los cambios en los horarios de sueño o de siesta dificultan su descanso?",
+        "156-215": "¿Las diferencias entre días de clase y libres afectan su descanso?"
+      }
+    },
+    "snore": {
+      "type": "bool",
+      "prompt": "¿Ronca habitualmente mientras duerme?",
+      "variants": {
+        "30-71": "¿Lo oyes roncar con frecuencia?",
+        "156-215": "¿Alguien ha escuchado que ronca habitualmente?"
+      }
+    },
+    "lights": {
+      "type": "clock",
+      "prompt": "¿A qué hora intenta dormir?"
+    },
+    "rise": {
+      "type": "clock",
+      "prompt": "¿A qué hora se levanta?"
+    },
+    "difficulty": {
+      "type": "bool",
+      "prompt": "¿Le cuesta iniciar o mantener el sueño, se despierta antes de lo deseado o necesita una ayuda que supone una dificultad para su edad?"
+    },
+    "impact": {
+      "type": "bool",
+      "prompt": "¿El problema afecta su ánimo, atención, energía, conducta o desempeño durante el día?"
+    },
+    "severe": {
+      "type": "bool",
+      "prompt": "¿La repercusión en su vida diaria es importante?"
+    },
+    "opportunity": {
+      "type": "bool",
+      "prompt": "¿Tiene tiempo suficiente y condiciones adecuadas para dormir?"
+    },
+    "better": {
+      "type": "bool",
+      "prompt": "¿Duerme mejor si puede elegir el horario?"
+    },
+    "pauses": {
+      "type": "bool",
+      "prompt": "¿Han visto pausas, jadeos o esfuerzo para respirar mientras duerme?"
+    },
+    "involuntary": {
+      "type": "bool",
+      "prompt": "¿Se queda dormido sin querer cuando debería estar despierto?"
+    },
+    "legs": {
+      "type": "bool",
+      "prompt": "¿Refiere molestias en las piernas al descansar que le obligan a moverlas?"
+    },
+    "events": {
+      "type": "bool",
+      "prompt": "¿Hace algo al dormir que les preocupa, como caminar, gritar o sacudirse?"
+    },
+    "emotion": {
+      "type": "bool",
+      "prompt": "¿Hay miedos, ansiedad o cambios de ánimo relacionados con el sueño?"
+    },
+    "medical": {
+      "type": "bool",
+      "prompt": "¿Hay dolor, picor, enfermedad, tratamientos o sustancias que puedan alterar su sueño?"
+    },
+    "burden": {
+      "type": "bool",
+      "prompt": "¿El cansancio dificulta el cuidado o el descanso de la familia?"
+    },
+    "harm": {
+      "type": "bool",
+      "prompt": "¿Te preocupa que el menor o quien lo cuida pueda hacerse daño o no esté seguro en casa?"
+    },
+    "start": {
+      "type": "text",
+      "prompt": "¿Desde cuándo ocurre y qué cambió cuando empezó?"
+    },
+    "frequency": {
+      "type": "int:0:7",
+      "prompt": "¿Cuántas noches por semana ocurre la dificultad para dormir?"
+    },
+    "days": {
+      "type": "int:0:7",
+      "prompt": "¿Cuántos días por semana observas consecuencias relacionadas con esa dificultad?"
+    },
+    "months": {
+      "type": "bool",
+      "prompt": "¿La dificultad y sus consecuencias llevan al menos tres meses?"
+    },
+    "diary": {
+      "type": "bool",
+      "prompt": "¿Quieres registrar el sueño durante 15 días para revisarlo con pediatría?"
+    },
+    "problem": {
+      "type": "text",
+      "prompt": "¿Qué parte de la noche cuesta más y qué hacen entonces?"
+    },
+    "persists": {
+      "type": "bool",
+      "prompt": "¿La dificultad continúa incluso cuando dispone de tiempo y un entorno adecuados?"
+    },
+    "recurrent": {
+      "type": "bool",
+      "prompt": "¿Se repiten las pausas, los ahogos o el esfuerzo durante el sueño?"
+    },
+    "breath": {
+      "type": "text",
+      "prompt": "¿Con qué frecuencia ocurre y qué cambios has notado durante el día?"
+    },
+    "free": {
+      "type": "text",
+      "prompt": "En días libres, ¿a qué hora se duerme y se levanta?"
+    },
+    "barrier": {
+      "type": "text",
+      "prompt": "¿Qué le impide reservar tiempo suficiente para dormir?"
+    },
+    "risk": {
+      "type": "bool",
+      "prompt": "¿Se ha dormido en una situación en la que podría hacerse daño?"
+    },
+    "unexplained": {
+      "type": "bool",
+      "prompt": "¿Sigue quedándose dormido sin querer aunque parezca descansar suficiente?"
+    },
+    "weak": {
+      "type": "bool",
+      "prompt": "¿Pierde fuerza al reírse o emocionarse sin perder el conocimiento?"
+    },
+    "movement": {
+      "type": "bool",
+      "prompt": "¿Mejora al moverse y empeora al descansar por la tarde o noche?"
+    },
+    "description": {
+      "type": "text",
+      "prompt": "¿Cómo describe la molestia con sus propias palabras?"
+    },
+    "atypical": {
+      "type": "bool",
+      "prompt": "¿Hay rigidez, episodios idénticos repetidos, lesiones o recuperación extraña?"
+    },
+    "episode": {
+      "type": "text",
+      "prompt": "¿Qué ocurre, cuánto dura y cómo se encuentra después?"
+    },
+    "support": {
+      "type": "text",
+      "prompt": "¿Qué cambios emocionales o necesidades de apoyo conviene tener en cuenta?"
+    },
+    "relief": {
+      "type": "text",
+      "prompt": "¿Con quién pueden contar para descansar y mantener los cuidados?"
+    },
+    "meds": {
+      "type": "text",
+      "prompt": "¿Qué síntomas, medicamentos, suplementos o bebidas toma y qué cambió al empezar?"
+    },
+    "safe": {
+      "type": "bool",
+      "prompt": "¿Están a salvo ahora el menor y quienes lo cuidan?"
+    },
+    "confirm": {
+      "type": "bool",
+      "prompt": "¿Es correcto el resumen que acabamos de revisar?"
+    },
+    "placed": {
+      "type": "back|side|tummy|varies",
+      "prompt": "Al empezar cada siesta y cada noche, ¿lo acuestas boca arriba, de lado, boca abajo o varía?"
+    },
+    "roll": {
+      "type": "none|attempt|one|both",
+      "prompt": "¿Intenta girarse, ya gira en un solo sentido, gira en ambos sentidos por sí mismo o aún no lo intenta?"
+    },
+    "wrapped": {
+      "type": "bool",
+      "prompt": "¿Lo envuelves de forma que sus brazos quedan sujetos para dormir?"
+    },
+    "soft": {
+      "type": "bool",
+      "prompt": "¿Duerme sobre una superficie blanda o inclinada?"
+    },
+    "shared": {
+      "type": "bool",
+      "prompt": "¿Comparte la misma superficie para dormir con otra persona?"
+    },
+    "sofa": {
+      "type": "bool",
+      "prompt": "¿A veces duerme en un sofá o sillón?"
+    },
+    "objects": {
+      "type": "bool",
+      "prompt": "¿Hay almohadas, mantas sueltas, peluches, protectores o posicionadores donde duerme?"
+    },
+    "seat": {
+      "type": "bool",
+      "prompt": "¿Suele seguir durmiendo en la silla del coche o una hamaca después del traslado?"
+    },
+    "screens": {
+      "type": "bool",
+      "prompt": "¿Usa pantallas durante la última hora antes de dormir?",
+      "when": [
+        "ge",
+        "age",
+        12
+      ]
+    },
+    "routine": {
+      "type": "bool",
+      "prompt": "¿Les cuesta mantener una rutina tranquila antes de dormir?",
+      "when": [
+        "ge",
+        "age",
+        12
+      ]
+    },
+    "noise": {
+      "type": "bool",
+      "prompt": "¿La luz, el ruido o la temperatura le dificultan descansar?",
+      "when": [
+        "ge",
+        "age",
+        0
+      ]
+    },
+    "late_caffeine": {
+      "type": "bool",
+      "prompt": "¿Toma bebidas con cafeína por la tarde o por la noche?",
+      "when": [
+        "ge",
+        "age",
+        72
+      ]
+    },
+    "phone": {
+      "type": "bool",
+      "prompt": "¿Las notificaciones interrumpen su descanso?",
+      "when": [
+        "ge",
+        "age",
+        72
+      ]
+    },
+    "can_prepare": {
+      "type": "bool",
+      "prompt": "¿Tienes lo necesario para preparar ese espacio antes de que vuelva a dormir?",
+      "when": "unsafe"
+    },
+    "goal": {
+      "type": "text",
+      "prompt": "¿Qué cambio les resultaría más fácil probar esta semana?",
+      "when": [
+        "any",
+        "screens",
+        "routine",
+        "noise",
+        "late_caffeine",
+        "phone"
+      ]
+    }
+  },
+  "groups": {
+    "F0": [
+      "danger",
+      "today",
+      "age",
+      "guardian",
+      "observer",
+      "story",
+      "concern",
+      "preterm",
+      "development"
+    ],
+    "BISQ": [
+      "night",
+      "nap",
+      "wakes",
+      "waso",
+      "latency",
+      "onset",
+      "help",
+      "perception",
+      "place",
+      "position"
+    ],
+    "L": [
+      "feeding",
+      "feeds",
+      "placed",
+      "roll",
+      "wrapped",
+      "soft",
+      "shared",
+      "sofa",
+      "objects",
+      "seat"
+    ],
+    "BEARS": [
+      "bed",
+      "sleepy",
+      "awake",
+      "schedule",
+      "snore",
+      "night",
+      "nap"
+    ],
+    "COMMON": [
+      "lights",
+      "rise",
+      "difficulty",
+      "impact",
+      "severe",
+      "opportunity",
+      "better",
+      "snore",
+      "pauses",
+      "involuntary",
+      "legs",
+      "events",
+      "emotion",
+      "medical",
+      "burden",
+      "harm"
+    ],
+    "EXPAND": [
+      "start",
+      "frequency",
+      "days",
+      "months",
+      "diary"
+    ],
+    "I": [
+      "problem",
+      "persists"
+    ],
+    "R": [
+      "recurrent",
+      "breath"
+    ],
+    "H": [
+      "free",
+      "barrier"
+    ],
+    "D": [
+      "risk",
+      "unexplained",
+      "weak"
+    ],
+    "P": [
+      "movement",
+      "description"
+    ],
+    "N": [
+      "atypical",
+      "episode"
+    ],
+    "E": [
+      "support"
+    ],
+    "C": [
+      "relief"
+    ],
+    "M": [
+      "meds"
+    ],
+    "END": [
+      "safe",
+      "confirm"
+    ],
+    "HABITS": [
+      "screens",
+      "routine",
+      "noise",
+      "late_caffeine",
+      "phone"
+    ],
+    "ACTION": [
+      "can_prepare",
+      "goal"
+    ]
+  },
+  "flow": [
+    "F0",
+    "L if age < 12",
+    "BISQ if age < 30 else BEARS",
+    "COMMON",
+    "HABITS regardless of screen",
+    "EXPAND if screen true",
+    "active routes in order",
+    "ACTION if applicable",
+    "END",
+    "resolve"
+  ],
+  "route_order": [
+    "I",
+    "R",
+    "H",
+    "D",
+    "P",
+    "N",
+    "E",
+    "C",
+    "M"
+  ],
+  "derived": {
+    "total": [
+      "sum",
+      "night",
+      "nap"
+    ],
+    "duration": [
+      "outside_age",
+      "age",
+      "total"
+    ],
+    "fragment": [
+      "any",
+      [
+        "above_p90",
+        "age",
+        "wakes"
+      ],
+      [
+        "above_p90",
+        "age",
+        "waso"
+      ],
+      [
+        "above_p90",
+        "age",
+        "latency"
+      ]
+    ],
+    "legacy": [
+      "scope",
+      5,
+      29,
+      [
+        "any",
+        [
+          "gt",
+          "wakes",
+          3
+        ],
+        [
+          "gt",
+          "waso",
+          60
+        ],
+        [
+          "lt",
+          "total",
+          540
+        ]
+      ]
+    ],
+    "parent": [
+      "any",
+      [
+        "eq",
+        "perception",
+        "minor"
+      ],
+      [
+        "eq",
+        "perception",
+        "major"
+      ]
+    ],
+    "BISQ_flag": [
+      "any",
+      "duration",
+      "fragment",
+      "parent",
+      "feeding",
+      "difficulty"
+    ],
+    "BEARS_flag": [
+      "any",
+      "bed",
+      "sleepy",
+      "awake",
+      "schedule",
+      "duration",
+      "snore"
+    ],
+    "route_I": [
+      "any",
+      "difficulty",
+      "bed",
+      "awake",
+      "fragment",
+      "parent",
+      "concern",
+      "legacy"
+    ],
+    "route_R": [
+      "any",
+      "snore",
+      "pauses"
+    ],
+    "route_H": [
+      "any",
+      "duration",
+      "schedule",
+      [
+        "eq",
+        "opportunity",
+        false
+      ],
+      "better"
+    ],
+    "route_D": [
+      "any",
+      "sleepy",
+      "involuntary"
+    ],
+    "route_P": "legs",
+    "route_N": "events",
+    "route_E": [
+      "any",
+      "emotion",
+      "development"
+    ],
+    "route_C": "burden",
+    "route_M": [
+      "any",
+      "medical",
+      "feeding"
+    ],
+    "screen": [
+      "any",
+      "BISQ_flag",
+      "BEARS_flag",
+      "impact",
+      "severe",
+      "harm",
+      "route_I",
+      "route_R",
+      "route_H",
+      "route_D",
+      "route_P",
+      "route_N",
+      "route_E",
+      "route_C",
+      "route_M"
+    ],
+    "pattern": [
+      "all",
+      "difficulty",
+      "impact",
+      "opportunity",
+      "persists",
+      [
+        "ge",
+        "frequency",
+        3
+      ],
+      [
+        "ge",
+        "days",
+        3
+      ],
+      "months"
+    ],
+    "unsafe": [
+      "any",
+      [
+        "any",
+        [
+          "eq",
+          "placed",
+          "side"
+        ],
+        [
+          "eq",
+          "placed",
+          "tummy"
+        ],
+        [
+          "eq",
+          "placed",
+          "varies"
+        ]
+      ],
+      [
+        "all",
+        "wrapped",
+        [
+          "any",
+          [
+            "eq",
+            "roll",
+            "attempt"
+          ],
+          [
+            "eq",
+            "roll",
+            "one"
+          ],
+          [
+            "eq",
+            "roll",
+            "both"
+          ]
+        ]
+      ],
+      "sofa",
+      [
+        "any",
+        "soft",
+        "shared"
+      ],
+      "objects",
+      "seat"
+    ]
+  },
+  "priority_first_true": {
+    "U0": [
+      "any",
+      "danger",
+      [
+        "eq",
+        "safe",
+        false
+      ]
+    ],
+    "U1": [
+      "any",
+      "today",
+      "harm",
+      [
+        "all",
+        "recurrent",
+        "severe"
+      ]
+    ],
+    "U2": [
+      "any",
+      "pauses",
+      "recurrent",
+      "unexplained",
+      "risk",
+      "weak",
+      "atypical",
+      "severe"
+    ],
+    "U3": [
+      "any",
+      "snore",
+      "legs",
+      "medical",
+      "feeding",
+      "impact",
+      "months",
+      "burden",
+      "events",
+      "involuntary",
+      "emotion",
+      [
+        "eq",
+        "perception",
+        "major"
+      ],
+      [
+        "ge",
+        "frequency",
+        3
+      ],
+      "pattern"
+    ]
+  },
+  "priority_order": [
+    "U0",
+    "U1",
+    "U2",
+    "U3",
+    "U4"
+  ],
+  "fallback": "U4 only if complete else null",
+  "references": {
+    "hours_inclusive": [
+      [
+        0,
+        3,
+        14,
+        17
+      ],
+      [
+        4,
+        11,
+        12,
+        16
+      ],
+      [
+        12,
+        35,
+        11,
+        14
+      ],
+      [
+        36,
+        71,
+        10,
+        13
+      ],
+      [
+        72,
+        155,
+        9,
+        12
+      ],
+      [
+        156,
+        215,
+        8,
+        10
+      ]
+    ],
+    "p90_columns": [
+      "month",
+      "wakes",
+      "waso",
+      "latency"
+    ],
+    "p90": [
+      [
+        3,
+        4,
+        120,
+        90
+      ],
+      [
+        6,
+        4.5,
+        60,
+        60
+      ],
+      [
+        8,
+        4.5,
+        60,
+        45
+      ],
+      [
+        12,
+        4,
+        45,
+        40
+      ],
+      [
+        18,
+        2.5,
+        29,
+        38
+      ],
+      [
+        24,
+        2,
+        15,
+        45
+      ]
+    ],
+    "duration_proxy": {
+      "enabled": false,
+      "columns": [
+        "month",
+        "mean_h",
+        "sd_h",
+        "p2",
+        "p10_est",
+        "p90_est",
+        "p98"
+      ],
+      "rows": [
+        [
+          6.0,
+          14.2,
+          1.9,
+          10.4,
+          11.8,
+          16.6,
+          18.1
+        ],
+        [
+          9.0,
+          13.9,
+          1.7,
+          10.5,
+          11.7,
+          16.1,
+          17.4
+        ],
+        [
+          12.0,
+          13.9,
+          1.2,
+          11.4,
+          12.4,
+          15.4,
+          16.5
+        ],
+        [
+          18.0,
+          13.6,
+          1.2,
+          11.1,
+          12.1,
+          15.1,
+          16.0
+        ],
+        [
+          24.0,
+          13.2,
+          1.2,
+          10.8,
+          11.7,
+          14.7,
+          15.6
+        ],
+        [
+          36.0,
+          12.5,
+          1.1,
+          10.3,
+          11.1,
+          13.9,
+          14.8
+        ],
+        [
+          48.0,
+          11.8,
+          1.0,
+          9.7,
+          10.5,
+          13.1,
+          14.0
+        ],
+        [
+          60.0,
+          11.4,
+          0.9,
+          9.5,
+          10.2,
+          12.6,
+          13.3
+        ],
+        [
+          72.0,
+          11.0,
+          0.8,
+          9.3,
+          10.0,
+          12.0,
+          12.6
+        ],
+        [
+          84.0,
+          10.6,
+          0.7,
+          9.2,
+          9.7,
+          11.5,
+          12.1
+        ],
+        [
+          96.0,
+          10.4,
+          0.7,
+          9.0,
+          9.5,
+          11.3,
+          11.7
+        ],
+        [
+          108.0,
+          10.1,
+          0.6,
+          8.8,
+          9.3,
+          10.9,
+          11.4
+        ],
+        [
+          120.0,
+          9.9,
+          0.6,
+          8.6,
+          9.1,
+          10.7,
+          11.1
+        ],
+        [
+          132.0,
+          9.6,
+          0.6,
+          8.3,
+          8.8,
+          10.4,
+          10.9
+        ],
+        [
+          144.0,
+          9.3,
+          0.6,
+          8.0,
+          8.5,
+          10.1,
+          10.7
+        ],
+        [
+          156.0,
+          9.0,
+          0.7,
+          7.7,
+          8.1,
+          9.9,
+          10.4
+        ],
+        [
+          168.0,
+          8.7,
+          0.7,
+          7.3,
+          7.8,
+          9.6,
+          10.1
+        ],
+        [
+          180.0,
+          8.4,
+          0.7,
+          7.0,
+          7.5,
+          9.3,
+          9.9
+        ],
+        [
+          192.0,
+          8.1,
+          0.7,
+          6.6,
+          7.2,
+          9.0,
+          9.6
+        ]
+      ]
+    }
+  },
+  "diary": {
+    "target_days": 15,
+    "min_provisional": 7,
+    "fields": [
+      "local_date",
+      "timezone",
+      "observer",
+      "day_type",
+      "bed",
+      "attempt",
+      "onset",
+      "final_wake",
+      "rise",
+      "wake_intervals",
+      "nap_intervals",
+      "feeds",
+      "help",
+      "breathing",
+      "events",
+      "illness",
+      "medication",
+      "mood",
+      "sleepiness"
+    ]
+  },
+  "messages": {
+    "U0": "Busca asistencia de emergencia ahora. En España llama al 112.",
+    "U1": "Solicita atención pediátrica urgente hoy.",
+    "U2": "Contacta cuanto antes con pediatría para una valoración prioritaria. No esperes al diario.",
+    "U3": "Pide una cita con pediatría para revisar estas señales.",
+    "U4": "Si aparece una dificultad o algo te preocupa, puedes volver a consultarlo.",
+    "UX": "Hay algunos datos que todavía conviene aclarar. Podemos revisarlos con pediatría.",
+    "risk": "Interrumpe las actividades peligrosas y garantiza supervisión mientras solicitas ayuda.",
+    "clear": "Con lo que nos has contado, hoy no identificamos una dificultad que requiera ampliar el cribado. Pueden revisarlo en el próximo control.",
+    "review": "En dos semanas, revisen qué les ha resultado útil y qué sigue costando.",
+    "choice": "¿Qué cambio les resultaría más fácil probar esta semana?",
+    "pending_l": "Para cada sueño, acuéstalo boca arriba en su cuna, sobre una superficie firme, plana y despejada. Si ya intenta girarse, deja sus brazos libres.",
+    "safety_check": "¿Tienes lo necesario para preparar ese espacio antes de que vuelva a dormir?",
+    "barrier": "Si no tienes un lugar adecuado para el próximo sueño, pide ayuda ahora a un adulto de confianza o al equipo de pediatría para buscar una opción segura."
+  },
+  "gates": {
+    "stop_immediately": [
+      "U0",
+      "U1"
+    ],
+    "announce_before_diary": [
+      "U2",
+      "U3"
+    ],
+    "adult_min_months": 216,
+    "requires_authorized_guardian": true,
+    "unknown_blocks_U4": true,
+    "under_4_months": "developmental_review_only",
+    "diary_offer_if": "screen",
+    "clinician_only": [
+      "criterion_F",
+      "etiology",
+      "diagnosis",
+      "treatment"
+    ]
+  },
+  "answer_states": [
+    "known",
+    "unknown",
+    "not_observed",
+    "declined",
+    "not_applicable"
+  ],
+  "tests": [
+    [
+      {
+        "age": 29
+      },
+      {
+        "instrument": "BISQ"
+      }
+    ],
+    [
+      {
+        "age": 30
+      },
+      {
+        "instrument": "BEARS"
+      }
+    ],
+    [
+      {
+        "age": 215
+      },
+      {
+        "instrument": "BEARS"
+      }
+    ],
+    [
+      {
+        "age": 216
+      },
+      {
+        "instrument": "adult"
+      }
+    ],
+    [
+      {
+        "danger": true
+      },
+      {
+        "priority": "U0"
+      }
+    ],
+    [
+      {
+        "today": true
+      },
+      {
+        "priority": "U1"
+      }
+    ],
+    [
+      {
+        "age": 48,
+        "bed": true,
+        "pauses": true,
+        "diary": false
+      },
+      {
+        "priority": "U2",
+        "routes_include": [
+          "I",
+          "R"
+        ],
+        "diary": "declined"
+      }
+    ],
+    [
+      {
+        "age": 96,
+        "snore": true
+      },
+      {
+        "priority": "U3",
+        "screen": true
+      }
+    ],
+    [
+      {
+        "age": 24,
+        "wakes": 2,
+        "waso": 15,
+        "latency": 45
+      },
+      {
+        "fragment": false
+      }
+    ],
+    [
+      {
+        "age": 24,
+        "waso": 16
+      },
+      {
+        "fragment": true
+      }
+    ],
+    [
+      {
+        "age": 6,
+        "wakes": 3,
+        "waso": 40,
+        "latency": 20
+      },
+      {
+        "fragment": false
+      }
+    ],
+    [
+      {
+        "age": 7
+      },
+      {
+        "fragment": "NA"
+      }
+    ],
+    [
+      {
+        "age": 12,
+        "night": 540,
+        "nap": 0,
+        "waso": 60,
+        "wakes": 3
+      },
+      {
+        "legacy": false,
+        "duration": true
+      }
+    ],
+    [
+      {
+        "age": 10,
+        "danger": null
+      },
+      {
+        "completeness": "UX"
+      }
+    ],
+    [
+      {
+        "age": 48,
+        "difficulty": true,
+        "impact": true,
+        "opportunity": true,
+        "persists": true,
+        "frequency": 3,
+        "days": 3,
+        "months": true
+      },
+      {
+        "pattern": true,
+        "priority": "U3"
+      }
+    ],
+    [
+      {
+        "age": 180,
+        "opportunity": false,
+        "better": true
+      },
+      {
+        "routes_include": [
+          "H"
+        ],
+        "pattern": "NA"
+      }
+    ]
+  ],
+  "tests_note": "Parches sobre la base sintética descrita en el MD. Comprobar solo claves esperadas.",
+  "closure": {
+    "always_evaluate": true,
+    "rules": [
+      {
+        "id": "start_back",
+        "when": [
+          "any",
+          [
+            "eq",
+            "placed",
+            "side"
+          ],
+          [
+            "eq",
+            "placed",
+            "tummy"
+          ],
+          [
+            "eq",
+            "placed",
+            "varies"
+          ]
+        ],
+        "text": "Desde la próxima siesta, acuéstalo boca arriba cada vez que duerma. Si lo has colocado de lado o boca abajo y sigue así, colócalo boca arriba ahora.",
+        "kind": "safety"
+      },
+      {
+        "id": "rolling_both",
+        "when": [
+          "eq",
+          "roll",
+          "both"
+        ],
+        "text": "Si ya gira solo en ambos sentidos, sigue acostándolo boca arriba. Si después se gira por sí mismo, puedes dejarlo en la postura que adopte, con la cuna despejada.",
+        "kind": "info"
+      },
+      {
+        "id": "rolling_one",
+        "when": [
+          "eq",
+          "roll",
+          "one"
+        ],
+        "text": "Empieza cada sueño boca arriba. Si se gira solo boca abajo y aún no sabe volver, puedes ayudarlo a ponerse boca arriba.",
+        "kind": "info"
+      },
+      {
+        "id": "swaddle",
+        "when": [
+          "all",
+          "wrapped",
+          [
+            "any",
+            [
+              "eq",
+              "roll",
+              "attempt"
+            ],
+            [
+              "eq",
+              "roll",
+              "one"
+            ],
+            [
+              "eq",
+              "roll",
+              "both"
+            ]
+          ]
+        ],
+        "text": "Como ya intenta girarse, deja de envolverlo con los brazos sujetos desde ahora. Puedes usar un saco de dormir sin peso que deje los brazos libres.",
+        "kind": "safety"
+      },
+      {
+        "id": "sofa",
+        "when": "sofa",
+        "text": "Si está dormido en el sofá o sillón, pásalo ahora a su cuna o moisés, boca arriba.",
+        "kind": "safety"
+      },
+      {
+        "id": "surface",
+        "when": [
+          "any",
+          "soft",
+          "shared"
+        ],
+        "text": "Para cada sueño, prepara una cuna o moisés propio, con colchón firme y plano. Puedes tenerlo cerca de tu cama.",
+        "kind": "safety"
+      },
+      {
+        "id": "clear",
+        "when": "objects",
+        "text": "Deja en la cuna solo el colchón con su sábana ajustada. Retira almohadas, mantas sueltas, juguetes, protectores y posicionadores.",
+        "kind": "safety"
+      },
+      {
+        "id": "transfer",
+        "when": "seat",
+        "text": "Al terminar el trayecto, pásalo a su cuna o moisés tan pronto como puedas hacerlo con seguridad.",
+        "kind": "safety"
+      },
+      {
+        "id": "screens",
+        "when": "screens",
+        "text": "Prueben a dejar las pantallas una hora antes de dormir. Pueden elegir juntos un cuento o música tranquila.",
+        "kind": "habit"
+      },
+      {
+        "id": "routine",
+        "when": "routine",
+        "text": "Elijan dos pasos que puedan repetir cada noche, por ejemplo, ponerse el pijama y leer un cuento.",
+        "kind": "habit"
+      },
+      {
+        "id": "noise",
+        "when": "noise",
+        "text": "Prueben un cambio sencillo en la habitación, como bajar la luz o reducir el ruido al acostarse.",
+        "kind": "habit"
+      },
+      {
+        "id": "late_caffeine",
+        "when": "late_caffeine",
+        "text": "Por la tarde y por la noche, ofrécele agua en lugar de bebidas con cafeína.",
+        "kind": "habit"
+      },
+      {
+        "id": "phone",
+        "when": "phone",
+        "text": "Acuerden silenciar las notificaciones y dejar el teléfono fuera de la habitación por la noche.",
+        "kind": "habit"
+      },
+      {
+        "id": "support_I",
+        "when": "route_I",
+        "text": "Anota en qué momento le cuesta dormir y qué suele ayudarle. Así podrán revisar juntos qué funciona.",
+        "kind": "route"
+      },
+      {
+        "id": "support_R",
+        "when": "route_R",
+        "text": "Cuéntale a pediatría qué has observado al respirar y con qué frecuencia ocurre.",
+        "kind": "route"
+      },
+      {
+        "id": "support_H",
+        "when": "route_H",
+        "text": "Compara los horarios de los días libres con los de clase o de rutina. Fíjate en cuándo descansa mejor.",
+        "kind": "route"
+      },
+      {
+        "id": "support_D",
+        "when": "route_D",
+        "text": "Registra en qué situaciones aparece el sueño durante el día y si ocurre incluso después de descansar.",
+        "kind": "route"
+      },
+      {
+        "id": "support_P",
+        "when": "route_P",
+        "text": "Si puede explicarlo, anota con sus palabras qué siente en las piernas y si mejora al moverse.",
+        "kind": "route"
+      },
+      {
+        "id": "support_N",
+        "when": "route_N",
+        "text": "Despeja el espacio alrededor de la cama y anota cómo empieza y termina cada episodio.",
+        "kind": "route"
+      },
+      {
+        "id": "support_E",
+        "when": "route_E",
+        "text": "Pregúntale con calma qué le preocupa al acostarse y qué le ayudaría a sentirse acompañado. Adapta la rutina a sus necesidades.",
+        "kind": "route"
+      },
+      {
+        "id": "support_C",
+        "when": "route_C",
+        "text": "Piensa con quién podrías compartir parte de los cuidados para tener un momento de descanso.",
+        "kind": "route"
+      },
+      {
+        "id": "support_M",
+        "when": "route_M",
+        "text": "Comenta con pediatría los cambios de salud, alimentación o tratamiento que hayas observado.",
+        "kind": "route"
+      }
+    ],
+    "immediate_kinds": [
+      "safety"
+    ],
+    "max_optional_goals": 2,
+    "priority": [
+      "U0/U1 stop",
+      "U2/U3 action",
+      "risk",
+      "safety",
+      "UX",
+      "info",
+      "route",
+      "habit",
+      "follow_up"
+    ],
+    "follow_up_days": 14,
+    "allow_free_generation": false
+  },
+  "closure_tests": [
+    {
+      "patch": {
+        "placed": "side"
+      },
+      "expected_ids": [
+        "start_back"
+      ],
+      "screen": false
+    },
+    {
+      "patch": {
+        "placed": "tummy"
+      },
+      "expected_ids": [
+        "start_back"
+      ],
+      "screen": false
+    },
+    {
+      "patch": {
+        "placed": "varies"
+      },
+      "expected_ids": [
+        "start_back"
+      ],
+      "screen": false
+    },
+    {
+      "patch": {
+        "roll": "both"
+      },
+      "expected_ids": [
+        "rolling_both"
+      ],
+      "screen": false
+    },
+    {
+      "patch": {
+        "roll": "one"
+      },
+      "expected_ids": [
+        "rolling_one"
+      ],
+      "screen": false
+    },
+    {
+      "patch": {
+        "roll": "attempt",
+        "wrapped": true
+      },
+      "expected_ids": [
+        "swaddle"
+      ],
+      "screen": false
+    },
+    {
+      "patch": {
+        "soft": true
+      },
+      "expected_ids": [
+        "surface"
+      ],
+      "screen": false
+    },
+    {
+      "patch": {
+        "shared": true
+      },
+      "expected_ids": [
+        "surface"
+      ],
+      "screen": false
+    },
+    {
+      "patch": {
+        "objects": true
+      },
+      "expected_ids": [
+        "clear"
+      ],
+      "screen": false
+    },
+    {
+      "patch": {
+        "seat": true
+      },
+      "expected_ids": [
+        "transfer"
+      ],
+      "screen": false
+    },
+    {
+      "patch": {
+        "sofa": true
+      },
+      "expected_ids": [
+        "sofa"
+      ],
+      "screen": false
+    },
+    {
+      "patch": {
+        "age": 96,
+        "screens": true
+      },
+      "expected_ids": [
+        "screens"
+      ],
+      "screen": false
+    },
+    {
+      "patch": {
+        "age": 96,
+        "routine": true
+      },
+      "expected_ids": [
+        "routine"
+      ],
+      "screen": false
+    },
+    {
+      "patch": {
+        "age": 96,
+        "noise": true
+      },
+      "expected_ids": [
+        "noise"
+      ],
+      "screen": false
+    },
+    {
+      "patch": {
+        "age": 96,
+        "late_caffeine": true
+      },
+      "expected_ids": [
+        "late_caffeine"
+      ],
+      "screen": false
+    },
+    {
+      "patch": {
+        "age": 96,
+        "phone": true
+      },
+      "expected_ids": [
+        "phone"
+      ],
+      "screen": false
+    },
+    {
+      "patch": {
+        "age": 12
+      },
+      "expected_ids": [],
+      "screen": false
+    },
+    {
+      "patch": {
+        "age": 96,
+        "screens": true,
+        "snore": true
+      },
+      "expected_ids": [
+        "support_R",
+        "screens"
+      ],
+      "screen": true
+    }
+  ],
+  "closure_test_base": {
+    "age": 6,
+    "placed": "back",
+    "roll": "none",
+    "wrapped": false,
+    "can_prepare": true
+  },
+  "closure_sources": [
+    "https://safetosleep.nichd.nih.gov/reduce-risk/back-sleeping",
+    "https://doi.org/10.1542/peds.2022-057990",
+    "https://www.healthychildren.org/english/healthy-living/sleep/pages/sleep-and-mental-health.aspx"
+  ]
+}

@@ -17,6 +17,24 @@ describe("CSRF exemptions", () => {
     }
   });
 
+  it("exempts the anonymous Kids interview the same way", () => {
+    for (const path of [
+      "/v1/kids/sessions",
+      "/v1/kids/sessions/3f1c2a/answers",
+      "/v1/kids/sessions/3f1c2a/back",
+      "/v1/kids/sessions/3f1c2a/rewind",
+    ]) {
+      expect(isCsrfExempt(path), path).toBe(true);
+    }
+    for (const path of [
+      "/v1/kids",
+      "/v1/kids/sessions/3f1c2a",
+      "/v1/kids/sessions/3f1c2a/answers/extra",
+    ]) {
+      expect(isCsrfExempt(path), path).toBe(false);
+    }
+  });
+
   it("exempts nothing else under /v1/funnel", () => {
     for (const path of [
       "/v1/funnel",

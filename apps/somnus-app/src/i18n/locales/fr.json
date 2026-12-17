@@ -611,5 +611,37 @@
       "removedHint": "Nous n'en tiendrons pas compte. Si nécessaire, nous vous le demanderons plus tard.",
       "saveCorrection": "Enregistrer la correction"
     }
+  },
+  "kids": {
+    "badge": "Morpheo Kids",
+    "title": "Sommeil de l'enfant",
+    "intro": "Questions pour le parent ou le tuteur. Nous ne parlons pas à l'enfant. Ce n'est pas un diagnostic.",
+    "monthsTitle": "Mois en plus des années",
+    "monthsHint": "{{years}} ans. Ajoutez les mois révolus, de 0 à 11.",
+    "guardian": "Je suis son parent ou son tuteur adulte et je réponds pour lui ou elle.",
+    "urgent": "S'il y a un danger maintenant, appelez le 112.",
+    "resultTitle": "Orientation",
+    "pendingReview": "Textes en attente de relecture pédiatrique.",
+    "actions": {
+      "continue": "Continuer",
+      "back": "Retour",
+      "yes": "Oui",
+      "no": "Non",
+      "unknown": "Je ne sais pas",
+      "notObserved": "Je ne l'ai pas vu",
+      "decline": "Je préfère ne pas répondre",
+      "restart": "Recommencer",
+      "keep": "Oui, c'est bien cela",
+      "drop": "Non, retirez-le"
+    },
+    "errors": {
+      "generic": "L'enregistrement a échoué. Réessayez.",
+      "identifying_data": "Retirez l'e-mail, le téléphone ou le document d'identité.",
+      "invalid_value": "Cette réponse ne correspond pas à la question.",
+      "revision_conflict": "Le questionnaire a été mis à jour. Réessayez.",
+      "guardian_required": "Un tuteur adulte est nécessaire pour continuer.",
+      "adult_handoff": "À partir de 18 ans, le questionnaire est celui des adultes.",
+      "kids_disabled": "Le questionnaire enfant n'est pas disponible pour le moment."
+    }
   }
 }

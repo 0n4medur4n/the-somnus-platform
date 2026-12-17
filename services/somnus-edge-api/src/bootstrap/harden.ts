@@ -47,6 +47,8 @@ const CSRF_EXEMPT = new Set(["/v1/sessions"]);
  * protected.
  */
 const FUNNEL_ANONYMOUS_POST = /^\/v1\/funnel\/sessions(?:\/[^/]+\/(?:answers|back|rewind))?$/;
+/** Same shape as the adult interview: the guardian may not have a session yet. */
+const KIDS_ANONYMOUS_POST = /^\/v1\/kids\/sessions(?:\/[^/]+\/(?:answers|back|rewind))?$/;
 
 export function isCsrfExempt(path: string): boolean {
   if (CSRF_EXEMPT.has(path)) return true;
@@ -54,7 +56,7 @@ export function isCsrfExempt(path: string): boolean {
   // Asking for a sign-in link happens before any session exists -- nothing to
   // forge against. It is rate-limited per IP and per address instead.
   if (path === "/v1/auth/email-link") return true;
-  if (FUNNEL_ANONYMOUS_POST.test(path)) return true;
+  if (FUNNEL_ANONYMOUS_POST.test(path) || KIDS_ANONYMOUS_POST.test(path)) return true;
   if (path === "/v1/assessments") return true;
   return path.startsWith("/v1/assessments/") && path !== "/v1/assessments/claim";
 }

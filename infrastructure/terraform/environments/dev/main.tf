@@ -275,10 +275,12 @@ module "run_morpheo" {
   # first free text: a few hundred MB on top of the service, so 1 GiB.
   memory = "1Gi"
   env_vars = {
-    ENV          = "production"
-    LOG_LEVEL    = "info"
-    LOG_FORMAT   = "json"
-    SERVICE_NAME = "morpheo-service"
+    ENV                 = "production"
+    LOG_LEVEL           = "info"
+    LOG_FORMAT          = "json"
+    SERVICE_NAME        = "morpheo-service"
+    # Paediatric funnel. The protocol file stays a draft: results say review is pending.
+    KIDS_FUNNEL_ENABLED = "true"
   }
   secret_env_vars = {
     DATABASE_URL = { secret_id = "morpheo-db-url", version = "latest" }

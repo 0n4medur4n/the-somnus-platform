@@ -22,6 +22,9 @@ import type {
   InvitationCreateResponse,
   InvitationPreviewRequest,
   InvitationPreviewResponse,
+  KidsAnswerRequest,
+  KidsCreateRequest,
+  KidsState,
   Membership,
   MeResponse,
   Organization,
@@ -171,6 +174,37 @@ export const edge = {
   funnelReportUrl: (sessionId: string, locale: SupportedLocale): string =>
     api.url(
       `/v1/funnel/sessions/${encodeURIComponent(sessionId)}/report.pdf?locale=${encodeURIComponent(locale)}`,
+    ),
+
+  // --- Morpheo Kids. The engine serves each step; age under 18 starts here. ---
+  startKids: (body: KidsCreateRequest): Promise<KidsState> =>
+    api.post<KidsState>("/v1/kids/sessions", body),
+  getKids: (sessionId: string, locale: SupportedLocale): Promise<KidsState> =>
+    api.get<KidsState>(
+      `/v1/kids/sessions/${encodeURIComponent(sessionId)}?locale=${encodeURIComponent(locale)}`,
+    ),
+  answerKids: (
+    sessionId: string,
+    body: KidsAnswerRequest,
+    locale: SupportedLocale,
+  ): Promise<KidsState> =>
+    api.post<KidsState>(
+      `/v1/kids/sessions/${encodeURIComponent(sessionId)}/answers?locale=${encodeURIComponent(locale)}`,
+      body,
+    ),
+  backKids: (sessionId: string, locale: SupportedLocale): Promise<KidsState> =>
+    api.post<KidsState>(
+      `/v1/kids/sessions/${encodeURIComponent(sessionId)}/back?locale=${encodeURIComponent(locale)}`,
+    ),
+  rewindKids: (
+    sessionId: string,
+    key: string,
+    revision: number,
+    locale: SupportedLocale,
+  ): Promise<KidsState> =>
+    api.post<KidsState>(
+      `/v1/kids/sessions/${encodeURIComponent(sessionId)}/rewind?locale=${encodeURIComponent(locale)}`,
+      { key, revision },
     ),
 };
 

@@ -288,3 +288,47 @@ class FunnelAnswer(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, server_default=func.now()
     )
+
+
+# --- Morpheo Kids (paediatric funnel, protocol v0.4). ---
+# Separate tables from the adult interview. Answers are health data: never
+# logged. An anonymous session shares the 30-day TTL; a signed-in guardian's
+# session is erased with the account.
+
+
+class KidsSession(Base):
+    __tablename__ = "kids_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    owner_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    consent_given: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    content_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    content_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    locale: Mapped[str] = mapped_column(String(8), nullable=False)
+    # Approved-line rephrase only. Empty when the model was not used or was refused.
+    narrative: Mapped[str | None] = mapped_column(Text, nullable=True)
+    narrative_done: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Proposals waiting for the caregiver. Not read by the rules.
+    pending_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, server_default=func.now()
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class KidsAnswer(Base):
+    __tablename__ = "kids_answers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("kids_sessions.id"), nullable=False, index=True
+    )
+    question_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    value_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source: Mapped[str] = mapped_column(String(32), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, server_default=func.now()
+    )

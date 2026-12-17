@@ -611,5 +611,37 @@
       "removedHint": "No lo tendremos en cuenta. Si hace falta, se lo preguntaremos más adelante.",
       "saveCorrection": "Guardar corrección"
     }
+  },
+  "kids": {
+    "badge": "Morpheo Kids",
+    "title": "Sueño infantil",
+    "intro": "Preguntas para la madre, el padre o el tutor. No hablamos con el menor. No es un diagnóstico.",
+    "monthsTitle": "Meses además de los años",
+    "monthsHint": "{{years}} años. Añade los meses cumplidos, de 0 a 11.",
+    "guardian": "Soy su padre, madre o tutor adulto y respondo por él o ella.",
+    "urgent": "Si hay peligro ahora, llama al 112.",
+    "resultTitle": "Orientación",
+    "pendingReview": "Textos pendientes de revisión pediátrica.",
+    "actions": {
+      "continue": "Continuar",
+      "back": "Atrás",
+      "yes": "Sí",
+      "no": "No",
+      "unknown": "No lo sé",
+      "notObserved": "No lo he visto",
+      "decline": "Prefiero no responder",
+      "restart": "Empezar de nuevo",
+      "keep": "Sí, es así",
+      "drop": "No, quítalo"
+    },
+    "errors": {
+      "generic": "No se ha podido guardar. Inténtalo de nuevo.",
+      "identifying_data": "Quita el correo, el teléfono o el documento de identidad.",
+      "invalid_value": "Esa respuesta no encaja en la pregunta.",
+      "revision_conflict": "El cuestionario se ha actualizado. Vuelve a intentarlo.",
+      "guardian_required": "Hace falta un tutor adulto para continuar.",
+      "adult_handoff": "A partir de 18 años el cuestionario es el de adultos.",
+      "kids_disabled": "El cuestionario infantil no está disponible ahora."
+    }
   }
 }

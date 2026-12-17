@@ -196,10 +196,12 @@ module "run_morpheo" {
   service_account_email = module.sa_morpheo.email
   public                = false
   env_vars = {
-    SERVICE_NAME = "morpheo-service"
-    ENV          = "production"
-    LOG_LEVEL    = "info"
-    LOG_FORMAT   = "json"
+    SERVICE_NAME        = "morpheo-service"
+    ENV                 = "production"
+    LOG_LEVEL           = "info"
+    LOG_FORMAT          = "json"
+    # Paediatric funnel. The protocol file stays a draft: results say review is pending.
+    KIDS_FUNNEL_ENABLED = "true"
   }
   labels = { app = "somnus", service = "morpheo", env = var.env }
 

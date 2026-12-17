@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "consentGiven": {
+      "type": "boolean",
+      "const": true
+    },
+    "ageMonths": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1800
+    },
+    "guardianConfirmed": {
+      "type": "boolean",
+      "const": true
+    },
+    "locale": {
+      "type": "string",
+      "enum": [
+        "es",
+        "en",
+        "ca",
+        "fr"
+      ]
+    }
+  },
+  "required": [
+    "consentGiven",
+    "ageMonths",
+    "guardianConfirmed",
+    "locale"
+  ],
+  "additionalProperties": false
+}

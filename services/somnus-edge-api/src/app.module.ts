@@ -15,6 +15,7 @@ import { AuthEmailLinkModule } from "./modules/auth-email-link/auth-email-link.m
 import { ConsentModule } from "./modules/consent/consent.module.js";
 import { FunnelModule } from "./modules/funnel/funnel.module.js";
 import { HealthModule } from "./modules/health/health.module.js";
+import { KidsModule } from "./modules/kids/kids.module.js";
 import { MeModule } from "./modules/me/me.module.js";
 import { MorpheoModule } from "./modules/morpheo/morpheo.module.js";
 import { OrganizationsModule } from "./modules/organizations/organizations.module.js";
@@ -48,6 +49,7 @@ export const ROOT_LOGGER: Logger = createLogger({
     MeModule,
     ConsentModule,
     FunnelModule,
+    KidsModule,
     RegistrationModule,
     StaffInvitationModule,
     PlatformInvitationModule,
