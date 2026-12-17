@@ -1,6 +1,7 @@
-import { Module } from "@nestjs/common";
+import { Global, Module } from "@nestjs/common";
 import type { CloudRunClient } from "@somnus/cloud-run-client";
 import type { Logger } from "@somnus/observability";
+import { ACCOUNT_ERASURE_STEP } from "../../common/account-erasure.js";
 import { loadEdgeConfig } from "../../config/edge-config.js";
 import { ROOT_LOGGER } from "../../infrastructure/logger/root-logger.js";
 import { SessionsModule } from "../sessions/sessions.module.js";
@@ -18,6 +19,8 @@ import {
   type MiSuenoSettings,
   readMiSuenoSettings,
 } from "./mi-sueno.settings.js";
+import { MiSuenoAccountErasure } from "./mi-sueno-account-erasure.js";
+import { MiSuenoDeviceStatusController } from "./mi-sueno-device-status.controller.js";
 import { MiSuenoLogInterceptor } from "./mi-sueno-log.interceptor.js";
 
 /**
@@ -27,10 +30,15 @@ import { MiSuenoLogInterceptor } from "./mi-sueno-log.interceptor.js";
  * the settings are read once, here, and a bad value turns it off instead of
  * stopping the edge. It imports nothing from the Morpheo module, and Morpheo
  * nothing from it (ADR 0034 §5, `test/unit/mi-sueno-d1-wall.arch.test.ts`).
+ *
+ * Global for one export only: its step in account deletion, under the neutral
+ * `ACCOUNT_ERASURE_STEP` token (B2 PR 6), so the `me` module takes the step
+ * without importing this module.
  */
+@Global()
 @Module({
   imports: [SessionsModule],
-  controllers: [MiSuenoController],
+  controllers: [MiSuenoController, MiSuenoDeviceStatusController],
   providers: [
     { provide: MI_SUENO_LOGGER, useValue: ROOT_LOGGER },
     {
@@ -52,6 +60,9 @@ import { MiSuenoLogInterceptor } from "./mi-sueno-log.interceptor.js";
     MiSuenoEnabledGuard,
     MiSuenoAccessGuard,
     MiSuenoLogInterceptor,
+    MiSuenoAccountErasure,
+    { provide: ACCOUNT_ERASURE_STEP, useExisting: MiSuenoAccountErasure },
   ],
+  exports: [ACCOUNT_ERASURE_STEP],
 })
 export class MiSuenoModule {}

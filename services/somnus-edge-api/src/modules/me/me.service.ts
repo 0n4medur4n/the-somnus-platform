@@ -1,4 +1,4 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Optional } from "@nestjs/common";
 import {
   type MeResponse,
   MeResponseSchema,
@@ -7,6 +7,7 @@ import {
 } from "@somnus/api-contracts";
 import type { CloudRunClient } from "@somnus/cloud-run-client";
 import { ErrorCode, SomnusError } from "@somnus/errors";
+import { ACCOUNT_ERASURE_STEP, type AccountErasureStep } from "../../common/account-erasure.js";
 import { correlationOf, requireSession } from "../../common/composition.util.js";
 import { ACTOR_ID_HEADER } from "../../infrastructure/internal-clients/headers.js";
 import {
@@ -40,6 +41,9 @@ export class MeService {
     @Inject(PROFILE_PHOTO_STORE) private readonly photos: ProfilePhotoStore,
     @Inject(WORKER_CLIENT) private readonly worker: CloudRunClient,
     @Inject(REPORT_CLIENT) private readonly report: CloudRunClient,
+    @Optional()
+    @Inject(ACCOUNT_ERASURE_STEP)
+    private readonly moreErasure?: AccountErasureStep,
   ) {}
 
   private actorOf(session: SessionRecord | undefined, correlationId: string): Promise<string> {
@@ -147,7 +151,9 @@ export class MeService {
    * them first), erase the user's assessments in Morpheo, erase their staff
    * Drive identity in the worker (ADR 0019 -- a no-op for anyone who never set it
    * up), erase the emails the worker sent them (ADR 0025), erase the profile
-   * photo from edge-api's own bucket, erase the identity account (and its isolated
+   * photo from edge-api's own bucket, erase the person's Mi Sueño data when the
+   * account is a listed Mi Sueño test account (ADR 0035 §6, owner decision C12;
+   * for everyone else this step calls nothing), erase the identity account (and its isolated
    * consent), then erase how they sign in: every session document and the
    * Firebase Authentication account, which also kills the cookie at once.
    * Each service owns and erases its own data (§7).
@@ -194,6 +200,7 @@ export class MeService {
       });
     }
     await this.photos.remove(actorId);
+    await this.moreErasure?.erase(actorId, correlationId);
     await this.identity.delete("/v1/me", {
       correlationId,
       headers: { [ACTOR_ID_HEADER]: actorId },

@@ -38,6 +38,7 @@ non-root Dockerfile).
 | GET | `/v1/mi-sueno/config` | Mi Sueño: `{ "enabled": true }` for a listed, consenting person; otherwise the gates' answer. No wellness call. |
 | GET | `/v1/mi-sueno/state?deviceId=` | Mi Sueño: the device's high-water mark, proxied from wellness. |
 | POST | `/v1/mi-sueno/sync` | Mi Sueño: the one write route, proxied from wellness (ADR 0036). CSRF-protected. |
+| POST | `/v1/mi-sueno/device-status` | Mi Sueño, anonymous: whether a device still exists, `known` or `unknown` (ADR 0035 §6). No CSRF, 30 per 10 min per IP. |
 
 ## Composition (build plan §20 Checkpoint 8.2)
 
@@ -277,6 +278,23 @@ and nothing else. The request debug line drops the query string of these routes.
 The global rate limit applies without its headers, so the gates' 404 is exactly
 the 404 of an unknown route. The module and the Morpheo side of
 the edge do not import each other (`test/unit/mi-sueno-d1-wall.arch.test.ts`).
+
+`POST /v1/mi-sueno/device-status` is the one anonymous Mi Sueño route: a
+device whose session ended asks whether it still exists. While Mi Sueño is off
+it answers the 404 of an unknown route; when on, it is limited to 30 requests
+per 10 minutes per IP (without rate-limit headers), has no CSRF check (there
+is no session) and sends wellness no person: no `x-somnus-actor-id`, nothing
+of the client's headers. Wellness errors map as in the table above.
+
+Account deletion (`DELETE /v1/me`) has one Mi Sueño step (ADR 0035 §6,
+owner decision C12). It runs only when Mi Sueño is on and the session's
+person is on the test list, with the same id check as the routes. It checks
+no consent. It runs after every other erasure and right before the identity
+account. Any wellness failure is 502 `UPSTREAM_UNAVAILABLE`, and the deletion
+stops before the identity account, so the person can try again. For every
+other account the step calls nothing, and the deletion is exactly what it was
+before. The step reaches `me` through the neutral `ACCOUNT_ERASURE_STEP`
+token (`src/common/account-erasure.ts`), so `me` does not import Mi Sueño.
 
 ## Build plan
 

@@ -54,6 +54,11 @@ const CSRF_EXEMPT = new Set([
  * by definition there is no session cookie yet to forge against. It reads; it
  * creates nothing. `/v1/invitations/accept` rides the session and stays
  * protected.
+ *
+ * `/v1/mi-sueno/device-status` is asked by a device whose session has already
+ * ended (ADR 0035 §6): there is no session to forge against, it names no person
+ * and it answers only `known` or `unknown`. It is rate-limited per IP instead.
+ * Every other Mi Sueño route rides the session and stays protected.
  */
 const FUNNEL_ANONYMOUS_POST = /^\/v1\/funnel\/sessions(?:\/[^/]+\/(?:answers|back|rewind))?$/;
 
@@ -63,6 +68,7 @@ export function isCsrfExempt(path: string): boolean {
   // Asking for a sign-in link happens before any session exists -- nothing to
   // forge against. It is rate-limited per IP and per address instead.
   if (path === "/v1/auth/email-link") return true;
+  if (path === "/v1/mi-sueno/device-status") return true;
   if (FUNNEL_ANONYMOUS_POST.test(path)) return true;
   if (path === "/v1/assessments") return true;
   return path.startsWith("/v1/assessments/") && path !== "/v1/assessments/claim";
@@ -145,21 +151,7 @@ export async function applyHardening(
   });
 }
 
-/**
- * The raw bodies edge-api accepts, each with its own ceiling instead of the
- * global JSON limit. Every other content type is still a 415.
- *
- * - The profile photo upload (PUT /v1/me/photo): the two image types, 1 MB.
- * - The staff Drive's file blocks (ADR 0019): ciphertext, one 512 KiB block
- *   plus AES-GCM overhead. Only the Drive's block route reads it; anywhere
- *   else these bytes fail the route's own validation, exactly as an image does
- *   outside the photo route.
- * - Reference-corpus originals (owner decision 2026-10-18): PDF and Word, up to
- *   20 MB, read only by the corpus upload route behind admin_corpus_manage.
- *
- * Exported so a test app that does not apply the full hardening (the admin
- * gate suite, which has no CSRF) still parses bodies exactly as production does.
- */
+/** Passkey ceremony routes whose raw body must stay within 16 KB. */
 const PASSKEY_BODY_LIMITED = new Set([
   "/v1/passkeys/registration/options",
   "/v1/passkeys/registration",
@@ -210,6 +202,21 @@ export function limitPasskeyBodies(fastify: FastifyInstance): void {
   });
 }
 
+/**
+ * The raw bodies edge-api accepts, each with its own ceiling instead of the
+ * global JSON limit. Every other content type is still a 415.
+ *
+ * - The profile photo upload (PUT /v1/me/photo): the two image types, 1 MB.
+ * - The staff Drive's file blocks (ADR 0019): ciphertext, one 512 KiB block
+ *   plus AES-GCM overhead. Only the Drive's block route reads it; anywhere
+ *   else these bytes fail the route's own validation, exactly as an image does
+ *   outside the photo route.
+ * - Reference-corpus originals (owner decision 2026-10-18): PDF and Word, up to
+ *   20 MB, read only by the corpus upload route behind admin_corpus_manage.
+ *
+ * Exported so a test app that does not apply the full hardening (the admin
+ * gate suite, which has no CSRF) still parses bodies exactly as production does.
+ */
 export function registerRawBodyParsers(fastify: FastifyInstance): void {
   fastify.addContentTypeParser(
     [...PROFILE_PHOTO_TYPES],

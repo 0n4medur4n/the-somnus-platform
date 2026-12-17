@@ -45,6 +45,20 @@ describe("CSRF exemptions", () => {
     }
   });
 
+  it("exempts the anonymous Mi Sueño device check and nothing else of Mi Sueño", () => {
+    expect(isCsrfExempt("/v1/mi-sueno/device-status")).toBe(true);
+    for (const path of [
+      "/v1/mi-sueno/sync",
+      "/v1/mi-sueno/state",
+      "/v1/mi-sueno/config",
+      "/v1/mi-sueno/device-status/x",
+      "/v1/mi-sueno/devices/status",
+      "/v1/mi-sueno",
+    ]) {
+      expect(isCsrfExempt(path), path).toBe(false);
+    }
+  });
+
   it("still exempts the login bootstrap and the anonymous assessment routes", () => {
     for (const path of [
       "/v1/sessions",

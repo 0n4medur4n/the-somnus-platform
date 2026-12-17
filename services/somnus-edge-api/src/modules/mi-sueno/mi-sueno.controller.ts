@@ -29,7 +29,7 @@ import { MiSuenoLogInterceptor } from "./mi-sueno-log.interceptor.js";
 class MiSuenoStateQueryDto extends createZodDto(MiSuenoStateQuerySchema) {}
 class MiSuenoSyncRequestDto extends createZodDto(MiSuenoSyncRequestSchema) {}
 
-const NO_RATE_LIMIT_HEADERS = {
+export const NO_RATE_LIMIT_HEADERS = {
   "x-ratelimit-limit": false,
   "x-ratelimit-remaining": false,
   "x-ratelimit-reset": false,

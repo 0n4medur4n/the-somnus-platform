@@ -170,6 +170,10 @@ describe("edge route table: the public surface is a closed, reviewed list", () =
         // 16 KB body, per-IP limit, and the same generic error for every failure.
         "POST /v1/passkeys/authentication/options",
         "POST /v1/passkeys/authentication",
+        // Mi Sueño: a device whose session ended asks whether it still exists
+        // (ADR 0035 §6). Names no person, answers known or unknown, 404 while
+        // Mi Sueño is off, 30 per 10 minutes per IP.
+        "POST /v1/mi-sueno/device-status",
       ].sort(),
     );
   });

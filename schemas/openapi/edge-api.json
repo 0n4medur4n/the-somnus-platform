@@ -2908,6 +2908,31 @@
         ]
       }
     },
+    "/v1/mi-sueno/device-status": {
+      "post": {
+        "operationId": "MiSuenoDeviceStatusController_deviceStatus",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MiSuenoDeviceStatusRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Anonymous: whether this device still exists (known or unknown).",
+        "tags": [
+          "mi-sueno"
+        ]
+      }
+    },
     "/v1/reports": {
       "post": {
         "operationId": "ReportsController_render",
@@ -7540,6 +7565,24 @@
           "deviceId",
           "deviceSecret",
           "items"
+        ],
+        "additionalProperties": false
+      },
+      "MiSuenoDeviceStatusRequestDto": {
+        "type": "object",
+        "properties": {
+          "deviceId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "deviceSecret": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{43}$"
+          }
+        },
+        "required": [
+          "deviceId",
+          "deviceSecret"
         ],
         "additionalProperties": false
       },
