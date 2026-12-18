@@ -1,9 +1,11 @@
-import type {
-  FunnelPhase,
-  KidsDecision,
-  KidsState,
-  KidsStep,
-  SupportedLocale,
+import {
+  FUNNEL_SEXES,
+  type FunnelPhase,
+  type KidsCreateRequest,
+  type KidsDecision,
+  type KidsState,
+  type KidsStep,
+  type SupportedLocale,
 } from "@somnus/api-contracts";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -73,7 +75,7 @@ function kidsPhase(
 
 /**
  * The guardian's interview. Months refine the age for children under three;
- * after guardian confirmation, Morpheo serves the safety and sleep questions.
+ * the sex answer and guardian confirmation precede the safety and sleep questions.
  */
 export function KidsInterview({
   years,
@@ -87,11 +89,13 @@ export function KidsInterview({
   const { t } = useTranslation();
   const [interview, setInterview] = useState<KidsState | null>(null);
   const [booting, setBooting] = useState(storedKidsSession() !== null);
+  const needsMonths = years !== null && years < 3;
   const [months, setMonths] = useState("");
+  const [ageComplete, setAgeComplete] = useState(!needsMonths);
+  const [childSex, setChildSex] = useState<NonNullable<KidsCreateRequest["childSex"]> | null>(null);
   const [guardian, setGuardian] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const needsMonths = years !== null && years < 3;
   const extraMonths = needsMonths ? Number(months) : 0;
   const hasAge =
     years !== null &&
@@ -128,7 +132,7 @@ export function KidsInterview({
   }, [apply, locale]);
 
   async function start() {
-    if (years === null || !hasAge || !guardian) return;
+    if (years === null || !hasAge || childSex === null || !guardian) return;
     setBusy(true);
     setError(null);
     try {
@@ -137,6 +141,7 @@ export function KidsInterview({
           consentGiven: true,
           guardianConfirmed: true,
           ageMonths: years * 12 + extraMonths,
+          childSex,
           locale,
         }),
       );
@@ -223,35 +228,86 @@ export function KidsInterview({
       {error ? <KidsError reason={error} /> : null}
       {booting ? <p role="status">{t("kids.actions.continue")}</p> : null}
       {!booting && !interview ? (
-        <section className="kids-card somnus-fade-in flex flex-col gap-5 rounded-2xl bg-somnus-surface/40 p-5 sm:p-7">
-          <h2 className="text-xl font-semibold">{t("kids.guardianTitle")}</h2>
-          {needsMonths ? (
+        <section
+          className="kids-card somnus-fade-in flex flex-col gap-5 rounded-2xl bg-somnus-surface/40 p-5 sm:p-7"
+          data-step-key={ageComplete ? "child-sex" : "age-months"}
+        >
+          {ageComplete ? (
             <>
-              <p className="text-somnus-subtle">{t("kids.monthsHint", { years })}</p>
-              <label className="flex flex-col gap-1">
-                <span className="font-medium">{t("kids.monthsTitle")}</span>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={11}
-                  required
-                  value={months}
-                  onChange={(event) => setMonths(event.target.value)}
-                  className="w-32 rounded-lg border border-somnus-muted/40 bg-somnus-surface px-3 py-2.5 text-lg"
-                />
-              </label>
+              <fieldset className="flex min-w-0 flex-col gap-3">
+                <legend className="mb-4 text-xl font-semibold">{t("kids.sex.question")}</legend>
+                {FUNNEL_SEXES.map((sex) => (
+                  <ChoiceCard
+                    key={sex}
+                    type="radio"
+                    name="kids-child-sex"
+                    value={sex}
+                    checked={childSex === sex}
+                    disabled={busy}
+                    onChange={() => setChildSex(sex)}
+                    label={t(`kids.sex.${sex}`)}
+                  />
+                ))}
+                <div className="flex flex-wrap gap-3 border-t border-[#0f766e]/40 pt-4">
+                  <Button
+                    variant={childSex === "unknown" ? "primary" : "secondary"}
+                    aria-pressed={childSex === "unknown"}
+                    disabled={busy}
+                    onClick={() => setChildSex("unknown")}
+                  >
+                    {t("kids.actions.unknown")}
+                  </Button>
+                  <Button
+                    variant={childSex === "declined" ? "primary" : "secondary"}
+                    aria-pressed={childSex === "declined"}
+                    disabled={busy}
+                    onClick={() => setChildSex("declined")}
+                  >
+                    {t("kids.actions.decline")}
+                  </Button>
+                </div>
+              </fieldset>
+              <ChoiceCard
+                type="checkbox"
+                checked={guardian}
+                disabled={busy}
+                onChange={(event) => setGuardian(event.target.checked)}
+                label={t("kids.guardian")}
+              />
+              <Button
+                onClick={() => void start()}
+                disabled={busy || !guardian || !hasAge || childSex === null}
+              >
+                {t("kids.actions.continue")}
+              </Button>
+              {needsMonths ? (
+                <div>
+                  <Button variant="secondary" disabled={busy} onClick={() => setAgeComplete(false)}>
+                    {t("kids.actions.back")}
+                  </Button>
+                </div>
+              ) : null}
             </>
-          ) : null}
-          <ChoiceCard
-            type="checkbox"
-            checked={guardian}
-            onChange={(event) => setGuardian(event.target.checked)}
-            label={t("kids.guardian")}
-          />
-          <Button onClick={() => void start()} disabled={busy || !guardian || !hasAge}>
-            {t("kids.actions.continue")}
-          </Button>
+          ) : (
+            <>
+              <h2 className="text-xl font-semibold">{t("kids.monthsTitle")}</h2>
+              <p className="text-somnus-subtle">{t("kids.monthsHint", { years })}</p>
+              <input
+                aria-label={t("kids.monthsTitle")}
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={11}
+                required
+                value={months}
+                onChange={(event) => setMonths(event.target.value)}
+                className="w-32 rounded-lg border border-somnus-muted/40 bg-somnus-surface px-3 py-2.5 text-lg"
+              />
+              <Button disabled={!hasAge} onClick={() => setAgeComplete(true)}>
+                {t("kids.actions.continue")}
+              </Button>
+            </>
+          )}
         </section>
       ) : step ? (
         <>

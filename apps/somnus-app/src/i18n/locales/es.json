@@ -667,7 +667,11 @@
     "intro": "Preguntas para la madre, el padre o el tutor. No hablamos con el menor. No es un diagnóstico.",
     "monthsTitle": "Meses además de los años",
     "monthsHint": "{{years}} años. Añade los meses cumplidos, de 0 a 11.",
-    "guardianTitle": "Persona cuidadora",
+    "sex": {
+      "question": "¿Cuál es el sexo del menor?",
+      "mujer": "Femenino",
+      "hombre": "Masculino"
+    },
     "safetyUnclear": "La respuesta de seguridad queda por aclarar",
     "reviewSafety": "Revisar respuesta de seguridad",
     "guardian": "Soy su padre, madre o tutor adulto y respondo por él o ella.",

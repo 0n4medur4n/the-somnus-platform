@@ -667,7 +667,11 @@
     "intro": "Questions for a parent or guardian. We do not speak to the child. This is not a diagnosis.",
     "monthsTitle": "Months besides the years",
     "monthsHint": "{{years}} years. Add the completed months, from 0 to 11.",
-    "guardianTitle": "Caregiver",
+    "sex": {
+      "question": "What is the child's sex?",
+      "mujer": "Female",
+      "hombre": "Male"
+    },
     "safetyUnclear": "The safety answer needs clarification",
     "reviewSafety": "Review the safety answer",
     "guardian": "I am their parent or adult guardian and I am answering for them.",

@@ -13,16 +13,23 @@ async function start(page: Page, locale: "es" | "ca" = "es") {
   return startFromConsent(page, locale === "es" ? es : ca);
 }
 
-async function startFromConsent(page: Page, messages: typeof es | typeof ca) {
+async function enterAge(page: Page, messages: typeof es | typeof ca, years: string) {
   await page.getByLabel(messages.assessment.consent.label, { exact: true }).check();
   await page.getByRole("button", { name: messages.funnel.actions.start, exact: true }).click();
   const age = page.locator('section[data-step-key="AGE"]');
-  await age.locator('input[type="number"]').fill("7");
+  await age.locator('input[type="number"]').fill(years);
   await age.getByRole("button", { name: messages.funnel.actions.continue, exact: true }).click();
-  const kids = page.locator('[data-population="kids"]');
-  await kids.getByLabel(messages.kids.guardian, { exact: true }).check();
+  return page.locator('[data-population="kids"]');
+}
+
+async function startFromConsent(page: Page, messages: typeof es | typeof ca) {
+  const kids = await enterAge(page, messages, "7");
   await expect(kids.getByLabel(messages.kids.monthsTitle, { exact: true })).toHaveCount(0);
-  await kids.getByRole("button", { name: messages.kids.actions.continue, exact: true }).click();
+  const sex = kids.locator('section[data-step-key="child-sex"]');
+  await expect(sex.getByRole("radio", { checked: true })).toHaveCount(0);
+  await sex.getByRole("radio", { name: messages.kids.sex.hombre, exact: true }).check();
+  await sex.getByLabel(messages.kids.guardian, { exact: true }).check();
+  await sex.getByRole("button", { name: messages.kids.actions.continue, exact: true }).click();
   return kids;
 }
 
@@ -201,4 +208,33 @@ test("@v2 Kids v0.6: con sesión iniciada, la seguridad va primero y se puede ac
   const seen = await runToResult(page, kids, "conciliación");
   expect(seen).toEqual(expect.arrayContaining(["bed", "days", "diary"]));
   await expect(result).toBeVisible();
+});
+
+test("@v2 Kids v0.6: a los dos años pregunta el sexo después de completar la edad", async ({
+  page,
+}) => {
+  await page.goto("/assessment?lng=es");
+  const kids = await enterAge(page, es, "2");
+  const months = kids.locator('section[data-step-key="age-months"]');
+  const sex = kids.locator('section[data-step-key="child-sex"]');
+  await expect(months).toBeVisible();
+  await expect(sex).toHaveCount(0);
+  await expect(months.getByRole("button", { name: es.kids.actions.continue })).toBeDisabled();
+  await months.getByLabel(es.kids.monthsTitle, { exact: true }).fill("6");
+  await months.getByRole("button", { name: es.kids.actions.continue }).click();
+  await expect(sex.getByText(es.kids.sex.question, { exact: true })).toBeVisible();
+  await expect(sex.getByRole("radio")).toHaveCount(2);
+  await expect(sex.getByRole("radio", { checked: true })).toHaveCount(0);
+  await sex.getByLabel(es.kids.guardian, { exact: true }).check();
+  await expect(sex.getByRole("button", { name: es.kids.actions.continue })).toBeDisabled();
+  await sex.getByRole("button", { name: es.kids.actions.unknown, exact: true }).click();
+  const created = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" && response.url().endsWith("/v1/kids/sessions"),
+  );
+  await sex.getByRole("button", { name: es.kids.actions.continue }).click();
+  const response = await created;
+  expect(response.ok()).toBe(true);
+  expect(response.request().postDataJSON()).toMatchObject({ ageMonths: 30, childSex: "unknown" });
+  await expect(kids.locator('section[data-step-key="danger"]')).toBeVisible();
 });
