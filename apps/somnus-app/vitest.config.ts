@@ -23,8 +23,17 @@ export default defineConfig({
         "src/auth/firebase-auth.ts",
         "src/auth/useAuth.ts",
         "src/i18n/index.ts",
+        // Mi Sueño's device vault and sync engine: logic only, held to more.
+        "src/mi-sueno/**/*.ts",
       ],
-      thresholds: { lines: 80, functions: 80, statements: 80, branches: 70 },
+      exclude: ["src/mi-sueno/testing/**", "src/**/*.test.{ts,tsx}"],
+      thresholds: {
+        lines: 80,
+        functions: 80,
+        statements: 80,
+        branches: 70,
+        "src/mi-sueno/**/*.ts": { lines: 90, functions: 90, statements: 90, branches: 90 },
+      },
     },
   },
 });
