@@ -94,11 +94,20 @@ export const JUSTIFICATION_REQUIRED_CAPABILITIES: ReadonlySet<AdminCapability> =
   "admin_morpheo_case_read",
 ]);
 
+/**
+ * The passkey that created the console session, when there is one.
+ * Absent on an email-link session. While the switch is off, absence is
+ * not a denial. A present id that is not an active credential of this
+ * actor is.
+ */
+const passkeyCredentialIdSchema = z.string().min(1).max(1364);
+
 /** `POST /internal/v1/authorization/admin-check` — one capability, one decision. */
 export const AdminCapabilityCheckRequestSchema = z
   .object({
     actorUserId: opaqueIdSchema,
     capability: AdminCapabilitySchema,
+    passkeyCredentialId: passkeyCredentialIdSchema.optional(),
   })
   .strict();
 export type AdminCapabilityCheckRequest = z.infer<typeof AdminCapabilityCheckRequestSchema>;
@@ -111,6 +120,8 @@ export const ADMIN_AUTHORIZATION_REASON_CODES = [
   "DENIED_CAPABILITY_NOT_GRANTED",
   /** Suspended or deleted accounts are refused before any capability is considered. */
   "DENIED_ACTOR_ACCOUNT_INACTIVE",
+  /** The session's passkey is missing, inactive, or belongs to someone else. */
+  "DENIED_PASSKEY_CREDENTIAL",
 ] as const;
 export const AdminAuthorizationReasonCodeSchema = z.enum(ADMIN_AUTHORIZATION_REASON_CODES);
 export type AdminAuthorizationReasonCode = z.infer<typeof AdminAuthorizationReasonCodeSchema>;
@@ -123,7 +134,12 @@ export const AdminCapabilityCheckResponseSchema = z.object({
 export type AdminCapabilityCheckResponse = z.infer<typeof AdminCapabilityCheckResponseSchema>;
 
 /** `POST /internal/v1/authorization/admin-context` — everything the shell needs, in one call. */
-export const AdminContextRequestSchema = z.object({ actorUserId: opaqueIdSchema }).strict();
+export const AdminContextRequestSchema = z
+  .object({
+    actorUserId: opaqueIdSchema,
+    passkeyCredentialId: passkeyCredentialIdSchema.optional(),
+  })
+  .strict();
 export type AdminContextRequest = z.infer<typeof AdminContextRequestSchema>;
 
 /**

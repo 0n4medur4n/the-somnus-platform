@@ -7,6 +7,7 @@ import type {
   AuthorizationCheckResponse,
 } from "@somnus/api-contracts";
 import { UUIDv7 } from "@somnus/api-contracts";
+import { ErrorCode, SomnusError } from "@somnus/errors";
 import {
   AccessGrantsRepository,
   OrganizationMembershipsRepository,
@@ -15,6 +16,7 @@ import {
   RolesRepository,
   UsersRepository,
 } from "../../infrastructure/db/repositories/index.js";
+import { PasskeyCredentialsRepository } from "../../infrastructure/db/repositories/passkey-credentials.repository.js";
 import { ConsentService } from "../../modules/consent/consent.service.js";
 import {
   capabilitiesFor,
@@ -22,6 +24,7 @@ import {
   internalRolesOf,
 } from "./admin-capability-policy.js";
 import { evaluateAccess } from "./authorization-policy.js";
+import { passkeyCredentialBlocks } from "./passkey-credential.js";
 
 /**
  * Impure shell around the pure policy (authorization-policy.ts):
@@ -39,6 +42,7 @@ export class AuthorizationService {
     private readonly professionalProfiles: ProfessionalProfilesRepository,
     private readonly accessGrants: AccessGrantsRepository,
     private readonly consentService: ConsentService,
+    private readonly passkeys: PasskeyCredentialsRepository,
   ) {}
 
   /**
@@ -51,6 +55,13 @@ export class AuthorizationService {
   async checkAdminCapability(
     request: AdminCapabilityCheckRequest,
   ): Promise<AdminCapabilityCheckResponse> {
+    if (await this.passkeyBlocks(request.actorUserId, request.passkeyCredentialId)) {
+      return {
+        allowed: false,
+        decisionId: UUIDv7(),
+        reasonCode: "DENIED_PASSKEY_CREDENTIAL",
+      };
+    }
     const { actorStatus, actorRoleKeys } = await this.actorFacts(request.actorUserId);
     const decision = evaluateAdminCapability({
       actorStatus,
@@ -66,7 +77,16 @@ export class AuthorizationService {
    * filtered out -- an admin who is also a professional must not be able to read
    * that from here.
    */
-  async adminContext(actorUserId: string): Promise<AdminContextResponse> {
+  async adminContext(
+    actorUserId: string,
+    passkeyCredentialId?: string,
+  ): Promise<AdminContextResponse> {
+    if (await this.passkeyBlocks(actorUserId, passkeyCredentialId)) {
+      throw new SomnusError(ErrorCode.FORBIDDEN, "Not allowed in the admin console.", {
+        correlationId: "authorization",
+        details: { reasonCode: "DENIED_PASSKEY_CREDENTIAL" },
+      });
+    }
     const { actorStatus, actorRoleKeys } = await this.actorFacts(actorUserId);
     return {
       roleKeys: internalRolesOf(actorRoleKeys),
@@ -87,6 +107,20 @@ export class AuthorizationService {
       actorStatus: actor?.status ?? ("deleted" as const),
       actorRoleKeys: roleRows.map((r) => r.key),
     };
+  }
+
+  /**
+   * A presented passkey id blocks the decision when it is not an active
+   * credential of this actor. No id means the caller is not a passkey session.
+   */
+  private async passkeyBlocks(actorUserId: string, passkeyCredentialId?: string): Promise<boolean> {
+    if (passkeyCredentialId === undefined) return false;
+    const bytes = credentialIdBytes(passkeyCredentialId);
+    if (!bytes) return true;
+    const row = await this.passkeys.findByCredentialId(bytes);
+    if (!row) return passkeyCredentialBlocks(actorUserId, null);
+    const active = row.activatedAt !== null && row.revokedAt === null && row.lockedAt === null;
+    return passkeyCredentialBlocks(actorUserId, { userId: row.userId, active });
   }
 
   async check(request: AuthorizationCheckRequest): Promise<AuthorizationCheckResponse> {
@@ -185,4 +219,11 @@ export class AuthorizationService {
       ...(decision.constraints ? { constraints: decision.constraints } : {}),
     };
   }
+}
+
+function credentialIdBytes(value: string): Buffer | null {
+  if (!/^[A-Za-z0-9_-]+$/.test(value)) return null;
+  const bytes = Buffer.from(value, "base64url");
+  if (bytes.length === 0 || bytes.length > 1023) return null;
+  return bytes;
 }

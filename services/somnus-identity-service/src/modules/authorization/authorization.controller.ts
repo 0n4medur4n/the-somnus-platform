@@ -52,6 +52,6 @@ export class AdminAuthorizationController {
   @HttpCode(200)
   @ApiOperation({ summary: "The actor's internal roles and resolved capabilities." })
   async adminContext(@Body() body: AdminContextDto): Promise<AdminContextResponse> {
-    return this.authorizationService.adminContext(body.actorUserId);
+    return this.authorizationService.adminContext(body.actorUserId, body.passkeyCredentialId);
   }
 }
