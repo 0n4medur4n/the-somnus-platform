@@ -185,7 +185,13 @@ class FixtureStory:
         "months": (True, "Tanto la dificultad como el impacto duran tres meses"),
     }
 
+    def __init__(self) -> None:
+        self.requests: list[ModelRequest] = []
+
     def complete(self, request: ModelRequest) -> ModelReply:
+        self.requests.append(request)
+        if request.schema_name == "kids_narrative":
+            return ModelReply(json.dumps({"text": request.text.splitlines()[0][2:]}), self.model)
         assert request.schema_name == "kids_extraction"
         return ModelReply(
             json.dumps(
@@ -423,6 +429,35 @@ def test_existing_session_uses_its_original_artifact(client: TestClient, engine:
         row = db.get(KidsSession, state["sessionId"])
         assert row and row.content_version == kids_artifact().version
         assert row.content_sha256 == kids_artifact().sha256
+
+
+def test_public_kids_uses_morpheo_ai_for_free_text_and_report(engine: Engine) -> None:
+    provider = FixtureStory()
+    provider.region = "us"
+    story = ". ".join(evidence for _, evidence in provider.facts.values())
+    with _client(enabled=None, env="production") as public:
+        public.app.state.ai = SimpleNamespace(provider=provider)
+        done, asked = _play(
+            public, _start(public), {"age": 84, "story": story, "days": 5, "diary": False}
+        )
+        assert "confirm_extraction" in asked
+        assert not {"preterm", "bed", "impact", "frequency", "months"} & set(asked)
+        result = done["result"]
+        assert [request.schema_name for request in provider.requests] == [
+            "kids_extraction",
+            "kids_narrative",
+        ]
+        assert provider.requests[1].text == "\n".join(f"- {line}" for line in result["messages"])
+        assert story not in provider.requests[1].text
+        assert result["narrative"] == result["messages"][0]
+
+        resumed = public.get(f"{URL}/{done['sessionId']}", headers=HEADERS)
+        assert resumed.status_code == 200
+        assert resumed.json()["result"]["narrative"] == result["narrative"]
+        stopped = _submit(public, _start(public), {"value": True})["result"]
+        assert stopped["priority"] == "U0"
+        assert stopped["narrative"] is None
+        assert len(provider.requests) == 2
 
 
 def test_public_configuration_serves_the_approved_protocol(engine: Engine) -> None:
