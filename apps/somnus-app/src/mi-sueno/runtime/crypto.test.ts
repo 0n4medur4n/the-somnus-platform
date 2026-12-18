@@ -1,5 +1,5 @@
 import { MiSuenoDeviceSecretSchema, MiSuenoUuidSchema } from "@somnus/api-contracts";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ownerHashOf } from "../shared.js";
 import { latin1 } from "../testing/fakes.js";
 import { createVaultKey, seal, unseal } from "./crypto.js";
@@ -72,6 +72,22 @@ describe("Mi Sueño device identity", () => {
       expect(MiSuenoDeviceSecretSchema.safeParse(secret).success).toBe(true);
       expect(atob(secret.replace(/-/g, "+").replace(/_/g, "/"))).toHaveLength(32);
     }
+  });
+
+  it("takes the secret from the browser's CSPRNG, all 32 bytes of it", () => {
+    const spy = vi
+      .spyOn(crypto, "getRandomValues")
+      .mockImplementation(<T extends ArrayBufferView | null>(array: T): T => {
+        const bytes = array as unknown as Uint8Array;
+        for (let i = 0; i < bytes.length; i += 1) bytes[i] = 0xfb;
+        return array;
+      });
+    const random = vi.spyOn(Math, "random");
+    // 32 bytes of 0xfb in base64url
+    expect(newDeviceSecret()).toBe("-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_s");
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(random).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
   });
 
   it("makes lowercase UUIDv4 device ids and idempotency keys", () => {

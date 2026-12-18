@@ -512,6 +512,26 @@ describe("one run at a time", () => {
   });
 });
 
+describe("the device secret stays in the vault", () => {
+  it("is never written to Web Storage or to the console", async () => {
+    const levels = ["log", "info", "warn", "error", "debug"] as const;
+    const logs = levels.map((level) => vi.spyOn(console, level));
+    localStorage.clear();
+    sessionStorage.clear();
+    const { vault, engine } = await tab();
+    await fill(vault, 3);
+    await engine.start();
+    server.script.push(fail(httpError(401)));
+    await fill(vault, 1);
+    await engine.kick();
+    expect(server.syncCalls).toBe(2);
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+    for (const log of logs) expect(log).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+});
+
 describe("defaults", () => {
   it("uses the real timers and Math.random when none are given, and no event source", async () => {
     const vault = await openVault({ ownerHash, writeKinds: KINDS });
