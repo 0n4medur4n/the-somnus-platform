@@ -110,6 +110,12 @@ class KidsService:
         )
         self._repo.add_answer(row, "age", "known", body.age_months, "caregiver")
         self._repo.add_answer(row, "guardian", "known", True, "caregiver")
+        if body.child_sex is not None:
+            sex = body.child_sex
+            status = sex if sex in ("unknown", "declined") else "known"
+            self._repo.add_answer(
+                row, "sex", status, sex if status == "known" else None, "caregiver", advance=False
+            )
         self._repo.audit(
             row.id,
             "kids.session.created",
@@ -177,7 +183,7 @@ class KidsService:
         row = self._owned(session_id, actor_id, lock=True)
         if row is None:
             return None
-        preserved = {"age", "guardian"}
+        preserved = {"age", "guardian", "sex"}
         if self._artifact.stages:
             saved = self._latest(row)
             editable = [

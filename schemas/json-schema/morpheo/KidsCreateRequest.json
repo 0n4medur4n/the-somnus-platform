@@ -11,6 +11,22 @@
       "minimum": 0,
       "maximum": 1800
     },
+    "childSex": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "mujer",
+            "hombre",
+            "unknown",
+            "declined"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "guardianConfirmed": {
       "type": "boolean",
       "const": true

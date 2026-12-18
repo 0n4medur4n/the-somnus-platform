@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FUNNEL_SEXES } from "./funnel.js";
 import { findIdentifyingData } from "./identifying-data.js";
 
 /**
@@ -180,6 +181,7 @@ export const KidsCreateRequestSchema = z
   .object({
     consentGiven: z.literal(true),
     ageMonths: z.number().int().min(0).max(1800),
+    childSex: z.enum([...FUNNEL_SEXES, "unknown", "declined"]).nullish(),
     guardianConfirmed: z.literal(true),
     locale: KidsLocaleSchema,
   })
