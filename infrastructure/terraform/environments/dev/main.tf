@@ -214,13 +214,27 @@ module "run_edge_api" {
     NOTIFICATIONS_TASK_INVOKER = module.sa_edge_api.email
     # Private bucket for profile photos; edge-api is its only reader/writer.
     PROFILE_PHOTOS_BUCKET = module.profile_photos_bucket.bucket_name
+    # Mi Sueño (ADR 0034 §2): the wellness service, called with an OIDC token whose
+    # audience is its URL. A literal like the other backends' URLs, not
+    # module.run_wellness.url: a plan targeted at this module then stays on this
+    # module alone (C11). Mi Sueño stays off unless both are set and
+    # MI_SUENO_TEST_ACCOUNTS holds a well-formed list.
+    WELLNESS_BASE_URL = "https://somnus-wellness-service-lx3fvb5r5q-ey.a.run.app"
+    WELLNESS_AUDIENCE = "https://somnus-wellness-service-lx3fvb5r5q-ey.a.run.app"
   }
   secret_env_vars = {
     COOKIE_SECRET = { secret_id = "edge-cookie-secret", version = "latest" }
+    # The test-account list (ADR 0034 §8, C8): created by hand, `off` until the
+    # owner lists test accounts. Never committed. Read access: mi-sueno.tf.
+    MI_SUENO_TEST_ACCOUNTS = { secret_id = "mi-sueno-test-accounts", version = "latest" }
   }
   labels = { app = "somnus", service = "edge-api", env = var.env }
 
-  depends_on = [module.project_apis_backend]
+  # The read access to the list must exist before a revision that mounts it.
+  depends_on = [
+    module.project_apis_backend,
+    google_secret_manager_secret_iam_member.edge_test_accounts,
+  ]
 }
 
 module "run_identity" {
