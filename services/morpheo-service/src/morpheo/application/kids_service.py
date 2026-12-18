@@ -86,7 +86,6 @@ class KidsService:
         v06_enabled: bool = False,
         artifact: KidsArtifact | None = None,
         provider: Provider | None = None,
-        synthetic: bool = False,
     ) -> None:
         self._repo = KidsRepository(session)
         self._enabled = enabled
@@ -95,7 +94,6 @@ class KidsService:
         )
         self._artifact = self._default_artifact
         self._provider = provider
-        self._synthetic = synthetic
 
     def create(self, owner_id: str | None, body: KidsCreateRequestDTO) -> KidsStateDTO:
         self._require_enabled()
@@ -376,12 +374,10 @@ class KidsService:
         self._repo.set_pending(row, {**pending, "recheck": ids})
 
     def _propose(self, row: KidsSession, source: str, text: str) -> None:
-        adaptive = bool(self._artifact.stages)
-        if self._provider is None or (
-            adaptive and not self._synthetic and self._provider.region != "eu"
-        ):
+        if self._provider is None:
             return
         answers = self._clinical(row)
+        adaptive = bool(self._artifact.stages)
         excluded = _V06_NOT_PROPOSED if adaptive else _NOT_PROPOSED
         kinds = {"bool", "enum", "int", "min", "number"} if adaptive else {"bool", "enum"}
         ev = SessionEval(self._artifact, answers, self._context(row))
@@ -559,7 +555,7 @@ class KidsService:
             self._audit_resolution(row, answers, snapshot)
         if status == "finished" and not row.narrative_done and snapshot.priority not in _STOP:
             text = None
-            if self._provider is not None and not self._artifact.stages:
+            if self._provider is not None:
                 text = rephrase_lines(
                     self._provider,
                     family_lines(self._artifact, snapshot, answers, row.locale),

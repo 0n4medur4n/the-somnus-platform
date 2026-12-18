@@ -83,9 +83,9 @@ Run the attached simulator from the service directory with
 integration tests with `uv run pytest tests/integration/test_kids_v06.py`
 against a disposable MySQL database. The test fixture applies the Morpheo
 migrations. At startup, Morpheo verifies the version and approval state of the
-active v0.6 artifact. For real-caregiver sessions, v0.6 uses model extraction
-through the EU endpoint when configured. The interview uses direct questions
-when that integration is unavailable.
+active v0.6 artifact. Kids uses the configured Morpheo model to propose facts
+from free text for caregiver confirmation and to phrase the report from the
+protocol's approved lines. Urgent instructions are shown verbatim.
 
 ### Validated instruments (ISI, Epworth, STOP-Bang)
 
