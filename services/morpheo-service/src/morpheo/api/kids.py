@@ -19,6 +19,8 @@ from morpheo.infrastructure.errors import build_error_body
 from morpheo.schemas.kids import (
     KidsAnswerRequestDTO,
     KidsCreateRequestDTO,
+    KidsDiaryEntryDTO,
+    KidsDiaryStateDTO,
     KidsRewindRequestDTO,
     KidsStateDTO,
 )
@@ -30,14 +32,25 @@ OptionalActorId = Annotated[str | None, Header(alias="X-Somnus-Actor-Id")]
 Locale = Annotated[Literal["es", "en", "ca", "fr"], Query()]
 
 _NOT_FOUND = HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="interview not found")
-_STATUS = {"revision_conflict": 409, "kids_disabled": 404, "adult_handoff": 409}
+_STATUS = {
+    "revision_conflict": 409,
+    "kids_disabled": 404,
+    "adult_handoff": 409,
+    "unsupported_version": 409,
+    "diary_unavailable": 409,
+}
 
 
 def get_kids_service(session: SessionDep, request: Request) -> KidsService:
     settings: Settings = request.app.state.settings
     extractor = request.app.state.ai
     provider = None if extractor is None else extractor.provider
-    return KidsService(session, enabled=settings.kids_funnel_enabled, provider=provider)
+    return KidsService(
+        session,
+        enabled=settings.kids_funnel_enabled,
+        v06_enabled=settings.kids_v06_enabled,
+        provider=provider,
+    )
 
 
 KidsServiceDep = Annotated[KidsService, Depends(get_kids_service)]
@@ -128,3 +141,32 @@ def rewind(
     locale: Locale = "es",
 ) -> KidsStateDTO:
     return _found(service.rewind(session_id, actor_id, body, locale))
+
+
+@router.get(
+    "/sessions/{session_id}/diary", response_model=KidsDiaryStateDTO, summary="Read the Kids diary."
+)
+def get_diary(
+    session_id: str, service: KidsServiceDep, actor_id: OptionalActorId = None
+) -> KidsDiaryStateDTO:
+    state = service.diary(session_id, actor_id)
+    if state is None:
+        raise _NOT_FOUND
+    return state
+
+
+@router.post(
+    "/sessions/{session_id}/diary",
+    response_model=KidsDiaryStateDTO,
+    summary="Record one local day.",
+)
+def record_diary(
+    session_id: str,
+    body: KidsDiaryEntryDTO,
+    service: KidsServiceDep,
+    actor_id: OptionalActorId = None,
+) -> KidsDiaryStateDTO:
+    state = service.record_diary(session_id, actor_id, body)
+    if state is None:
+        raise _NOT_FOUND
+    return state

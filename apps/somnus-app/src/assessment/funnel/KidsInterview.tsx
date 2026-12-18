@@ -1,4 +1,10 @@
-import type { FunnelPhase, KidsState, KidsStep, SupportedLocale } from "@somnus/api-contracts";
+import type {
+  FunnelPhase,
+  KidsDecision,
+  KidsState,
+  KidsStep,
+  SupportedLocale,
+} from "@somnus/api-contracts";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../components/Button.js";
@@ -6,6 +12,8 @@ import { ChoiceCard } from "../../components/ChoiceCard.js";
 import { ApiRequestError } from "../../lib/api.js";
 import { edge } from "../../lib/edge.js";
 import { FunnelProgress } from "./FunnelProgress.js";
+import { KidsDiary } from "./KidsDiary.js";
+import { KidsQuestionControls, type KidsReply } from "./KidsQuestionControls.js";
 
 const STORAGE_KEY = "somnus.kids.session";
 
@@ -57,7 +65,7 @@ function kidsPhase(
     return "closing";
   }
   if (stage === "ACTION" || stage === "END") return "closing";
-  if (stage === "F0" || stage === null) return "start";
+  if (stage === "F0" || stage === "ENTRY" || stage === null) return "start";
   if (stage === "L" || stage === "BISQ" || stage === "BEARS") return "story";
   return "branches";
 }
@@ -78,10 +86,11 @@ export function KidsInterview({
   const { t } = useTranslation();
   const [interview, setInterview] = useState<KidsState | null>(null);
   const [booting, setBooting] = useState(storedKidsSession() !== null);
-  const [months, setMonths] = useState("0");
+  const [months, setMonths] = useState("");
   const [guardian, setGuardian] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const needsMonths = years !== null && years < 3;
 
   const apply = useCallback((state: KidsState) => {
     setInterview(state);
@@ -114,7 +123,15 @@ export function KidsInterview({
 
   async function start() {
     const extra = Number(months);
-    if (years === null || !Number.isInteger(extra) || extra < 0 || extra > 11 || !guardian) return;
+    if (
+      years === null ||
+      (needsMonths && months === "") ||
+      !Number.isInteger(extra) ||
+      extra < 0 ||
+      extra > 11 ||
+      !guardian
+    )
+      return;
     setBusy(true);
     setError(null);
     try {
@@ -194,6 +211,9 @@ export function KidsInterview({
         <section className="kids-card somnus-fade-in flex flex-col gap-5 rounded-2xl bg-somnus-surface/40 p-5 sm:p-7">
           <h2 className="text-xl font-semibold">{t("kids.monthsTitle")}</h2>
           <p className="text-somnus-subtle">{t("kids.monthsHint", { years: years ?? 0 })}</p>
+          {!needsMonths ? (
+            <p className="text-somnus-subtle">{t("kids.controls.monthsOptional")}</p>
+          ) : null}
           <label className="flex flex-col gap-1">
             <span className="font-medium">{t("kids.monthsTitle")}</span>
             <input
@@ -201,6 +221,7 @@ export function KidsInterview({
               inputMode="numeric"
               min={0}
               max={11}
+              required={needsMonths}
               value={months}
               onChange={(event) => setMonths(event.target.value)}
               className="w-32 rounded-lg border border-somnus-muted/40 bg-somnus-surface px-3 py-2.5 text-lg"
@@ -212,13 +233,31 @@ export function KidsInterview({
             onChange={(event) => setGuardian(event.target.checked)}
             label={t("kids.guardian")}
           />
-          <Button onClick={() => void start()} disabled={busy || !guardian}>
+          <Button
+            onClick={() => void start()}
+            disabled={busy || !guardian || (needsMonths && months === "")}
+          >
             {t("kids.actions.continue")}
           </Button>
         </section>
       ) : step ? (
         <>
-          <KidsStepView step={step} busy={busy} onAnswer={(body) => void send(body)} />
+          {interview?.notices?.length ? (
+            <div
+              role="status"
+              className="kids-card flex flex-col gap-2 rounded-2xl bg-somnus-surface/40 p-5"
+            >
+              {interview.notices.map((notice) => (
+                <p key={notice}>{notice}</p>
+              ))}
+            </div>
+          ) : null}
+          <KidsStepView
+            key={step.key}
+            step={step}
+            busy={busy}
+            onAnswer={(body) => void send(body)}
+          />
           <div>
             <Button variant="secondary" disabled={busy} onClick={() => void back()}>
               {t("kids.actions.back")}
@@ -232,18 +271,14 @@ export function KidsInterview({
   );
 }
 
-function KidsStepView({
+export function KidsStepView({
   step,
   busy,
   onAnswer,
 }: {
   step: KidsStep;
   busy: boolean;
-  onAnswer: (body: {
-    value?: boolean | number | string;
-    absence?: "unknown" | "not_observed" | "declined";
-    decisions?: { id: string; decision: "confirmado" | "quitado"; value: null }[];
-  }) => void;
+  onAnswer: (body: KidsReply) => void;
 }) {
   const { t } = useTranslation();
   if (step.kind === "confirm_extraction" && step.extraction) {
@@ -260,8 +295,25 @@ function KidsStepView({
       <h2 className="whitespace-pre-line text-lg font-semibold leading-relaxed sm:text-xl">
         {step.text}
       </h2>
-      <StepAnswer step={step} busy={busy} onAnswer={onAnswer} />
-      {step.allowAbsence ? (
+      {step.ui ? (
+        <KidsQuestionControls step={step} ui={step.ui} busy={busy} onAnswer={onAnswer} />
+      ) : (
+        <StepAnswer step={step} busy={busy} onAnswer={onAnswer} />
+      )}
+      {step.ui?.absences.length ? (
+        <div className="flex flex-wrap gap-3 border-t border-[#0f766e]/40 pt-4">
+          {step.ui.absences.map((option) => (
+            <Button
+              key={option.id}
+              variant="secondary"
+              disabled={busy}
+              onClick={() => onAnswer({ absence: option.id })}
+            >
+              {option.label}
+            </Button>
+          ))}
+        </div>
+      ) : !step.ui && step.allowAbsence ? (
         <div className="flex flex-wrap gap-3 border-t border-[#0f766e]/40 pt-4">
           <Button
             variant="secondary"
@@ -297,15 +349,26 @@ function ConfirmItems({
 }: {
   step: KidsStep;
   busy: boolean;
-  onAnswer: (body: {
-    decisions: { id: string; decision: "confirmado" | "quitado"; value: null }[];
-  }) => void;
+  onAnswer: (body: KidsReply) => void;
 }) {
   const { t } = useTranslation();
   const items = step.extraction?.items ?? [];
-  const [kept, setKept] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(items.map((item) => [item.id, true])),
+  const [decisions, setDecisions] = useState<Record<string, KidsDecision>>(() =>
+    Object.fromEntries(
+      items
+        .filter((item) => !item.input)
+        .map((item) => [item.id, { id: item.id, decision: "confirmado", value: null }]),
+    ),
   );
+  const [editing, setEditing] = useState<string | null>(null);
+  function decide(
+    id: string,
+    decision: KidsDecision["decision"],
+    value: KidsDecision["value"] = null,
+  ) {
+    setDecisions((current) => ({ ...current, [id]: { id, decision, value } }));
+    setEditing(null);
+  }
   return (
     <section className="kids-card flex flex-col gap-4 rounded-2xl bg-somnus-surface/40 p-5 sm:p-7">
       <p className="text-xs font-semibold uppercase tracking-wide text-[#5eead4]">
@@ -328,31 +391,66 @@ function ConfirmItems({
           <p className="text-sm text-somnus-subtle">{item.evidence}</p>
           <div className="flex flex-wrap gap-2">
             <Button
-              variant={kept[item.id] ? "primary" : "secondary"}
+              variant={decisions[item.id]?.decision === "confirmado" ? "primary" : "secondary"}
               disabled={busy}
-              onClick={() => setKept((current) => ({ ...current, [item.id]: true }))}
+              onClick={() => decide(item.id, "confirmado")}
             >
               {t("kids.actions.keep")}
             </Button>
             <Button
-              variant={kept[item.id] ? "secondary" : "primary"}
+              variant={decisions[item.id]?.decision === "quitado" ? "primary" : "secondary"}
               disabled={busy}
-              onClick={() => setKept((current) => ({ ...current, [item.id]: false }))}
+              onClick={() => decide(item.id, "quitado")}
             >
               {t("kids.actions.drop")}
             </Button>
+            {item.input ? (
+              <Button
+                variant={decisions[item.id]?.decision === "corregido" ? "primary" : "secondary"}
+                disabled={busy}
+                onClick={() => setEditing(item.id)}
+              >
+                {t("kids.controls.correct")}
+              </Button>
+            ) : null}
           </div>
+          {item.input && editing === item.id ? (
+            <KidsQuestionControls
+              step={{
+                ...step,
+                text: item.question,
+                type: item.input.type,
+                options: item.input.options,
+                minimum: item.input.minimum,
+                maximum: item.input.maximum,
+              }}
+              ui={{
+                component:
+                  item.input.type === "min"
+                    ? "duration"
+                    : item.input.type === "int"
+                      ? "integer"
+                      : item.input.type === "number"
+                        ? "number"
+                        : "single_select",
+                absences: [],
+                maxLength: null,
+                maxSelected: null,
+                otherDetailMaxLength: null,
+                fields: [],
+                step: item.input.step,
+              }}
+              busy={busy}
+              onAnswer={(body) => decide(item.id, "corregido", body.value ?? null)}
+            />
+          ) : null}
         </div>
       ))}
       <Button
-        disabled={busy}
+        disabled={busy || editing !== null || Object.keys(decisions).length !== items.length}
         onClick={() =>
           onAnswer({
-            decisions: items.map((item) => ({
-              id: item.id,
-              decision: kept[item.id] ? "confirmado" : "quitado",
-              value: null,
-            })),
+            decisions: Object.values(decisions),
           })
         }
       >
@@ -447,8 +545,10 @@ function StepAnswer({
 
 function KidsResult({ state, onExit }: { state: KidsState; onExit: () => void }) {
   const { t } = useTranslation();
+  const [diary, setDiary] = useState(false);
   const result = state.result;
   if (!result) return null;
+  if (diary) return <KidsDiary sessionId={state.sessionId} onBack={() => setDiary(false)} />;
   return (
     <section className="kids-card flex flex-col gap-4 rounded-2xl bg-somnus-surface/40 p-5 sm:p-7">
       <p className="text-xs font-semibold uppercase tracking-wide text-[#5eead4]">
@@ -459,8 +559,14 @@ function KidsResult({ state, onExit }: { state: KidsState; onExit: () => void })
         <p key={line}>{line}</p>
       ))}
       {result.narrative ? <p>{result.narrative}</p> : null}
+      {result.handoff === "adult" ? <p>{t("kids.errors.adult_handoff")}</p> : null}
       <p className="text-sm text-somnus-subtle">{result.limits}</p>
       <p className="text-sm text-somnus-subtle">{t("kids.pendingReview")}</p>
+      {result.assessment && result.diaryStatus === "accepted" ? (
+        <div>
+          <Button onClick={() => setDiary(true)}>{t("kids.diary.title")}</Button>
+        </div>
+      ) : null}
       <div>
         <Button variant="secondary" onClick={onExit}>
           {t("kids.actions.restart")}

@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     # uses this engine. The artifact stays a draft: every result says paediatric
     # review is pending and the engine never emits a diagnosis.
     kids_funnel_enabled: bool = Field(default=True, alias="KIDS_FUNNEL_ENABLED")
+    kids_v06_enabled: bool = Field(default=False, alias="KIDS_V06_ENABLED")
     # The languages a v2 interview may be held in (owner decision 2026-11-21):
     # Catalan from the clinical lead's edition, English and French translated.
     # Production sets all four in Terraform; one config change takes a language
@@ -101,6 +102,10 @@ class Settings(BaseSettings):
             raise ValueError(f"PATIENT_DATA_ALLOWED=true needs OPENAI_BASE_URL={eu}")
         if self.ai_fixture_file and self.env not in ("development", "test"):
             raise ValueError("AI_FIXTURE_FILE is for local runs and tests only")
+        if self.kids_v06_enabled and (
+            self.patient_data_allowed or self.env not in ("development", "test")
+        ):
+            raise ValueError("KIDS_V06_ENABLED is for synthetic development and test sessions only")
         return self
 
 

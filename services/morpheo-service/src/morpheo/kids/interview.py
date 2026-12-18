@@ -22,13 +22,18 @@ class KidsStep:
     key: str
     question_id: str
     kind: str  # "ask" | "info" | "revise"
+    stage: str | None = None
 
 
-def next_question(answers: dict[str, Any], artifact: KidsArtifact | None = None) -> KidsStep | None:
+def next_question(
+    answers: dict[str, Any],
+    artifact: KidsArtifact | None = None,
+    context: dict[str, bool] | None = None,
+) -> KidsStep | None:
     """The next thing to show, or None when the interview must stop or is finished."""
     art = artifact or kids_artifact()
-    ev = SessionEval(art, answers)
-    snapshot = evaluate(answers, art)
+    ev = SessionEval(art, answers, context)
+    snapshot = evaluate(answers, art, context)
     if snapshot.priority in {"U0", "U1"} or snapshot.handoff == "adult":
         return None
     if snapshot.blocked is not None:
@@ -37,6 +42,8 @@ def next_question(answers: dict[str, Any], artifact: KidsArtifact | None = None)
         return KidsStep(REVISE, REVISE, "revise")
     if answers.get("confirm") is True:
         return None
+    if art.stages:
+        return _adaptive_next(ev)
     for qid in _schedule(ev, snapshot):
         if qid in answers:
             continue
@@ -46,6 +53,31 @@ def next_question(answers: dict[str, Any], artifact: KidsArtifact | None = None)
         if qid == "confirm" and SUMMARY not in answers:
             return KidsStep(SUMMARY, SUMMARY, "info")
         return KidsStep(qid, qid, "ask")
+    return None
+
+
+def _adaptive_next(ev: SessionEval) -> KidsStep | None:
+    # Restart at the earliest applicable unresolved stage after each answer.
+    # This can open H after I without replaying any resolved question.
+    for stage in ev.artifact.stages:
+        if not ev._eval(stage.when).is_true:
+            continue
+        for qid in ev.artifact.groups[stage.id]:
+            if qid in ev.answers:
+                if (
+                    stage.id == "ENTRY"
+                    and qid in {"danger", "today", "age", "guardian"}
+                    and (
+                        ev.answers[qid] is None or (qid == "guardian" and ev.answers[qid] is False)
+                    )
+                ):
+                    return None
+                continue
+            if not ev.when(ev.artifact.questions[qid]).is_true:
+                continue
+            if qid in {"goal", "confirm"} and SUMMARY not in ev.answers:
+                return KidsStep(SUMMARY, SUMMARY, "info", stage.id)
+            return KidsStep(qid, qid, "ask", stage.id)
     return None
 
 

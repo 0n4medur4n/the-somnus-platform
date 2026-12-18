@@ -56,6 +56,12 @@ Config is via `VITE_*` env vars (`src/config/env.ts`), all public — no secrets
 in the browser. Defaults exist only in development builds. See
 `tests/e2e/README.md` for the local emulator stack.
 
+## Morpheo Kids v0.6 browser tests
+
+For the Kids v0.6 browser tests, run the local stack with
+`KIDS_V06_ENABLED=true` and filter Playwright to `Kids v0.6`. The tests walk
+two synthetic interviews via edge and Morpheo and capture the answer choices.
+
 ## Real Firebase Hosting builds
 
 ```bash

@@ -22,6 +22,8 @@ def family_lines(
     locale: str,
 ) -> list[str]:
     """Priority first, then only the closure lines the answers actually matched."""
+    if artifact.stages:
+        return _adaptive_lines(artifact, snapshot, answers, locale)
     lines: list[str] = []
     if snapshot.priority is not None:
         lines.append(message(artifact, snapshot.priority, locale))
@@ -46,4 +48,64 @@ def family_lines(
             lines.append(message(artifact, "clear", locale))
         elif habits_only or mild:
             lines.append(message(artifact, "review", locale))
+    return lines
+
+
+def notices(
+    artifact: KidsArtifact,
+    snapshot: Snapshot,
+    answers: dict[str, Any],
+    locale: str,
+    *,
+    rechecking: bool = False,
+) -> list[str]:
+    if snapshot.priority in _STOP and not rechecking:
+        return [message(artifact, snapshot.priority, locale)]
+    lines: list[str] = []
+    if snapshot.priority in {"U2", "U3"} or (rechecking and snapshot.priority == "U1"):
+        lines.append(message(artifact, snapshot.priority, locale))
+    if answers.get("risk") is True:
+        lines.append(message(artifact, "risk", locale))
+    lines.extend(
+        closure_text(rule.id, rule.text, locale, adaptive=True)
+        for rule in snapshot.closure
+        if rule.kind in artifact.immediate_kinds
+    )
+    if answers.get("can_prepare") is False:
+        lines.append(message(artifact, "barrier", locale))
+    if (
+        snapshot.instrument == "BISQ"
+        and answers.get("age", 216) is not None
+        and answers.get("age", 216) < artifact.infant_before
+        and "roll" in answers
+        and answers["roll"] is None
+    ):
+        lines.append(message(artifact, "pending_l", locale))
+    return lines
+
+
+def _adaptive_lines(
+    artifact: KidsArtifact, snapshot: Snapshot, answers: dict[str, Any], locale: str
+) -> list[str]:
+    lines = notices(artifact, snapshot, answers, locale)
+    if snapshot.priority in _STOP:
+        return lines
+    if snapshot.completeness == "UX":
+        lines.append(message(artifact, "UX", locale))
+    lines.extend(
+        closure_text(rule.id, rule.text, locale, adaptive=True)
+        for rule in snapshot.closure
+        if rule.kind not in artifact.immediate_kinds
+    )
+    if snapshot.priority == "U4":
+        if (
+            snapshot.screen is False
+            and not snapshot.closure
+            and snapshot.completeness == "complete"
+        ):
+            lines.append(message(artifact, "clear", locale))
+        elif snapshot.screen is False and any(rule.kind == "habit" for rule in snapshot.closure):
+            lines.append(message(artifact, "review", locale))
+        else:
+            lines.append(message(artifact, "U4", locale))
     return lines

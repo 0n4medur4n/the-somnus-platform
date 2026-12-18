@@ -2,6 +2,9 @@ import { Inject, Injectable } from "@nestjs/common";
 import {
   type KidsAnswerRequest,
   type KidsCreateRequest,
+  type KidsDiaryEntry,
+  type KidsDiaryState,
+  KidsDiaryStateSchema,
   type KidsRewindRequest,
   type KidsState,
   KidsStateSchema,
@@ -93,6 +96,28 @@ export class KidsProxyService {
     );
   }
 
+  async diary(
+    session: SessionRecord | undefined,
+    sessionId: string,
+    rawCorrelationId?: string,
+    body?: KidsDiaryEntry,
+  ): Promise<KidsDiaryState> {
+    const response = await this.request(
+      body ? "POST" : "GET",
+      `${this.path(sessionId)}/diary`,
+      session,
+      rawCorrelationId,
+      body,
+    );
+    const parsed = KidsDiaryStateSchema.safeParse(response.body);
+    if (!parsed.success) {
+      throw new SomnusError(ErrorCode.INTERNAL, "Unexpected morpheo diary response.", {
+        correlationId: response.correlationId,
+      });
+    }
+    return parsed.data;
+  }
+
   private path(sessionId: string): string {
     return `${KIDS}/sessions/${encodeURIComponent(sessionId)}`;
   }
@@ -106,10 +131,28 @@ export class KidsProxyService {
     body?: unknown,
     options: { timeoutMs?: number } = {},
   ): Promise<KidsState> {
+    const url = `${path}?locale=${encodeURIComponent(locale)}`;
+    const response = await this.request(method, url, session, rawCorrelationId, body, options);
+    const parsed = KidsStateSchema.safeParse(response.body);
+    if (!parsed.success) {
+      throw new SomnusError(ErrorCode.INTERNAL, "Unexpected morpheo response.", {
+        correlationId: response.correlationId,
+      });
+    }
+    return parsed.data;
+  }
+
+  private async request(
+    method: "GET" | "POST",
+    url: string,
+    session: SessionRecord | undefined,
+    rawCorrelationId: string | undefined,
+    body?: unknown,
+    options: { timeoutMs?: number } = {},
+  ) {
     const correlationId = correlationOf(rawCorrelationId);
     const actorId = await this.actorOf(session, correlationId);
     const headers: Record<string, string> = actorId ? { [ACTOR_ID_HEADER]: actorId } : {};
-    const url = `${path}${path.includes("?") ? "&" : "?"}locale=${encodeURIComponent(locale)}`;
     const response =
       method === "GET"
         ? await this.morpheo.get(url, { correlationId, headers })
@@ -120,11 +163,7 @@ export class KidsProxyService {
             skipRetry: true,
             ...options,
           });
-    const parsed = KidsStateSchema.safeParse(response.body);
-    if (!parsed.success) {
-      throw new SomnusError(ErrorCode.INTERNAL, "Unexpected morpheo response.", { correlationId });
-    }
-    return parsed.data;
+    return { body: response.body, correlationId };
   }
 
   private async actorOf(

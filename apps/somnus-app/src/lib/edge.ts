@@ -18,15 +18,17 @@ import type {
   FunnelDictationSession,
   FunnelOwnSessions,
   FunnelState,
-  KidsAnswerRequest,
-  KidsCreateRequest,
-  KidsState,
   Invitation,
   InvitationAcceptRequest,
   InvitationCreateRequest,
   InvitationCreateResponse,
   InvitationPreviewRequest,
   InvitationPreviewResponse,
+  KidsAnswerRequest,
+  KidsCreateRequest,
+  KidsDiaryEntry,
+  KidsDiaryState,
+  KidsState,
   Membership,
   MeResponse,
   Organization,
@@ -223,6 +225,10 @@ export const edge = {
       `/v1/kids/sessions/${encodeURIComponent(sessionId)}/rewind?locale=${encodeURIComponent(locale)}`,
       { key, revision },
     ),
+  getKidsDiary: (sessionId: string): Promise<KidsDiaryState> =>
+    api.get<KidsDiaryState>(`/v1/kids/sessions/${encodeURIComponent(sessionId)}/diary`),
+  recordKidsDiary: (sessionId: string, entry: KidsDiaryEntry): Promise<KidsDiaryState> =>
+    api.post<KidsDiaryState>(`/v1/kids/sessions/${encodeURIComponent(sessionId)}/diary`, entry),
 };
 
 /** The team panel is asked for only by staff; the edge keeps it only for them. */

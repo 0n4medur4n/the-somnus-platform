@@ -178,6 +178,12 @@ export {
   FunnelTextSchema,
 } from "./funnel.js";
 export {
+  FREE_TEXT_MAX_LENGTH,
+  findIdentifyingData,
+  IDENTIFYING_DATA_KINDS,
+  type IdentifyingDataKind,
+} from "./identifying-data.js";
+export {
   KIDS_CONTRACT_SCHEMAS,
   KIDS_LOCALES,
   type KidsAnswerRequest,
@@ -186,6 +192,10 @@ export {
   KidsCreateRequestSchema,
   type KidsDecision,
   KidsDecisionSchema,
+  type KidsDiaryEntry,
+  KidsDiaryEntrySchema,
+  type KidsDiaryState,
+  KidsDiaryStateSchema,
   type KidsExtraction,
   KidsExtractionSchema,
   type KidsOption,
@@ -199,12 +209,6 @@ export {
   type KidsStep,
   KidsStepSchema,
 } from "./kids.js";
-export {
-  FREE_TEXT_MAX_LENGTH,
-  findIdentifyingData,
-  IDENTIFYING_DATA_KINDS,
-  type IdentifyingDataKind,
-} from "./identifying-data.js";
 export {
   type AccountAssessmentsDeleteRequest,
   AccountAssessmentsDeleteRequestSchema,

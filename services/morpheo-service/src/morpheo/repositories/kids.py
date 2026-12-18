@@ -41,11 +41,14 @@ class KidsRepository:
             pending_json=None,
         )
         self._s.add(row)
-        self._s.commit()
+        self._s.flush()
         return row
 
-    def get(self, session_id: str) -> KidsSession | None:
-        return self._s.get(KidsSession, session_id)
+    def get(self, session_id: str, *, lock: bool = False) -> KidsSession | None:
+        return self._s.get(KidsSession, session_id, with_for_update=lock)
+
+    def commit(self) -> None:
+        self._s.commit()
 
     def answers(self, session_id: str) -> list[KidsAnswer]:
         stmt = select(KidsAnswer).where(KidsAnswer.session_id == session_id).order_by(KidsAnswer.id)
@@ -58,6 +61,9 @@ class KidsRepository:
         status: str,
         value: Any,
         source: str,
+        *,
+        advance: bool = True,
+        reopen: bool = True,
     ) -> None:
         self._s.add(
             KidsAnswer(
@@ -68,23 +74,25 @@ class KidsRepository:
                 source=source,
             )
         )
-        session.revision += 1
-        self._touch(session)
-        self._s.commit()
+        if advance:
+            session.revision += 1
+        if reopen:
+            self._touch(session)
+        self._s.flush()
 
     def set_pending(self, session: KidsSession, pending: dict[str, Any] | None) -> None:
         session.pending_json = None if pending is None else json.dumps(pending, ensure_ascii=False)
-        self._s.commit()
+        self._s.flush()
 
     def set_narrative(self, session: KidsSession, text: str | None) -> None:
         session.narrative = text or None
         session.narrative_done = True
-        self._s.commit()
+        self._s.flush()
 
     def set_status(self, session: KidsSession, status: str) -> None:
         session.status = status
         session.finished_at = None if status == "open" else datetime.now(UTC).replace(tzinfo=None)
-        self._s.commit()
+        self._s.flush()
 
     def delete_one(self, session: KidsSession, answer_id: int) -> None:
         """Remove a single answer so a safety question can be asked again."""
@@ -95,7 +103,7 @@ class KidsRepository:
             execution_options=_SYNC,
         )
         session.revision += 1
-        self._s.commit()
+        self._s.flush()
 
     def delete_from(self, session: KidsSession, first_answer_id: int) -> None:
         self._s.execute(
@@ -110,7 +118,7 @@ class KidsRepository:
         session.finished_at = None
         session.narrative = None
         session.narrative_done = False
-        self._s.commit()
+        self._s.flush()
 
     def audit(self, session_id: str, event_type: str, payload: dict[str, Any]) -> None:
         """A privacy-safe record: ids and versions, never an answer or a free text."""
@@ -121,7 +129,7 @@ class KidsRepository:
                 payload_json=json.dumps(payload, ensure_ascii=False),
             )
         )
-        self._s.commit()
+        self._s.flush()
 
     def delete_anonymous_before(self, cutoff: datetime) -> int:
         ids = list(
