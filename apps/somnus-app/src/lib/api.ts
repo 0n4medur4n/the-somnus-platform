@@ -54,6 +54,12 @@ type ApiErrorBody = { error?: { code?: string; message?: string; details?: { rea
 type RawResponse = { status: number; data: unknown };
 
 /**
+ * Per-request options. `signal` aborts the request: the caller's own timeout
+ * (Mi Sueño sync uses one). Without it a request behaves exactly as before.
+ */
+export type RequestOptions = { signal?: AbortSignal };
+
+/**
  * A request body sent as-is rather than as JSON -- the profile photo. It rides
  * the same CSRF token and retry as every other mutation.
  */
@@ -74,6 +80,7 @@ async function send(
   path: string,
   body: unknown,
   token?: string,
+  signal?: AbortSignal,
 ): Promise<RawResponse> {
   const headers: Record<string, string> = { "x-correlation-id": crypto.randomUUID() };
   if (body instanceof BinaryBody) headers["content-type"] = body.contentType;
@@ -93,6 +100,7 @@ async function send(
   };
   if (body instanceof BinaryBody) init.body = body.data;
   else if (body !== undefined) init.body = JSON.stringify(body);
+  if (signal !== undefined) init.signal = signal;
 
   const response = await fetch(`${apiBase()}${path}`, init);
   if (response.status === 204) return { status: 204, data: undefined };
@@ -124,8 +132,8 @@ function rememberToken(data: unknown): void {
 }
 
 /** Fetch a token for the current session. Throws (typically 401) when there is no session. */
-async function refreshToken(): Promise<string> {
-  const raw = await send("GET", CSRF_TOKEN, undefined);
+async function refreshToken(signal?: AbortSignal): Promise<string> {
+  const raw = await send("GET", CSRF_TOKEN, undefined, undefined, signal);
   if (raw.status < 200 || raw.status >= 300) throw toError(raw);
   rememberToken(raw.data);
   if (csrfToken === undefined)
@@ -143,21 +151,33 @@ async function refreshToken(): Promise<string> {
  * repeated here: a mutation sent without a token that did need one comes back
  * as a CSRF rejection, and `request` then fetches a token and retries.
  */
-async function tokenForMutation(): Promise<string | undefined> {
+async function tokenForMutation(signal?: AbortSignal): Promise<string | undefined> {
   if (csrfToken !== undefined) return csrfToken;
   if (knownSignedOut) return undefined;
   try {
-    return await refreshToken();
+    return await refreshToken(signal);
   } catch (error) {
     if (error instanceof ApiRequestError && error.status === 401) knownSignedOut = true;
     return undefined;
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  options: RequestOptions = {},
+): Promise<T> {
+  const { signal } = options;
   const needsToken = STATE_CHANGING.has(method) && path !== SESSION_CREATE;
 
-  let raw = await send(method, path, body, needsToken ? await tokenForMutation() : undefined);
+  let raw = await send(
+    method,
+    path,
+    body,
+    needsToken ? await tokenForMutation(signal) : undefined,
+    signal,
+  );
 
   // One retry, and only for a CSRF rejection: the token was missing or stale
   // (a reload, a new browser session, a logout elsewhere). A 403 that means
@@ -166,7 +186,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   if (needsToken && isCsrfRejection(raw)) {
     csrfToken = undefined;
     knownSignedOut = false;
-    raw = await send(method, path, body, await refreshToken());
+    raw = await send(method, path, body, await refreshToken(signal), signal);
   }
 
   if (raw.status < 200 || raw.status >= 300) throw toError(raw);
@@ -184,7 +204,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
 export const api = {
   get: <T>(path: string): Promise<T> => request<T>("GET", path),
-  post: <T>(path: string, body?: unknown): Promise<T> => request<T>("POST", path, body),
+  post: <T>(path: string, body?: unknown, options?: RequestOptions): Promise<T> =>
+    request<T>("POST", path, body, options),
   put: <T>(path: string, body?: unknown): Promise<T> => request<T>("PUT", path, body),
   patch: <T>(path: string, body?: unknown): Promise<T> => request<T>("PATCH", path, body),
   del: <T>(path: string): Promise<T> => request<T>("DELETE", path),
