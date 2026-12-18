@@ -43,7 +43,10 @@ function contextWith(meta: AdminRouteMeta | undefined, session: SessionRecord | 
   return { reflector, context };
 }
 
-const resolver = { resolve: async () => ACTOR } as unknown as ActorResolver;
+const resolver = {
+  resolve: async (session: SessionRecord) => session.somnusUserId,
+} as unknown as ActorResolver;
+const sessions = { revoke: vi.fn(async () => undefined) };
 
 function proxy(over: Partial<AdminProxyService>): AdminProxyService {
   return {
@@ -68,7 +71,12 @@ describe("AdminCapabilityGuard admits a console passkey session like a console l
         { capability: "admin_users_read", eventType: "admin.user.read.v1", entity: "user" },
         { ...SESSION, amr: [amr] },
       );
-      const guard = new AdminCapabilityGuard(reflector, proxy({ checkCapability }), resolver);
+      const guard = new AdminCapabilityGuard(
+        reflector,
+        proxy({ checkCapability }),
+        resolver,
+        sessions,
+      );
       await expect(guard.canActivate(context)).resolves.toBe(true);
       expect(checkCapability).toHaveBeenCalledOnce();
     },
@@ -90,6 +98,7 @@ describe("AdminCapabilityGuard admits only a console session", () => {
         reflector,
         proxy({ checkCapability, hasAnyInternalRole }),
         resolver,
+        sessions,
       );
 
       await expect(guard.canActivate(context)).rejects.toMatchObject({
@@ -106,7 +115,7 @@ describe("AdminCapabilityGuard admits only a console session", () => {
 describe("AdminCapabilityGuard fails closed", () => {
   it("refuses a handler that declares no capability at all", async () => {
     const { reflector, context } = contextWith(undefined, SESSION);
-    const guard = new AdminCapabilityGuard(reflector, proxy({}), resolver);
+    const guard = new AdminCapabilityGuard(reflector, proxy({}), resolver, sessions);
 
     // A new /admin/v1 route that forgets the decorator must not ship open.
     await expect(guard.canActivate(context)).rejects.toMatchObject({ code: "FORBIDDEN" });
@@ -117,7 +126,7 @@ describe("AdminCapabilityGuard fails closed", () => {
       { capability: "admin_users_read", eventType: "admin.user.read.v1", entity: "user" },
       undefined,
     );
-    const guard = new AdminCapabilityGuard(reflector, proxy({}), resolver);
+    const guard = new AdminCapabilityGuard(reflector, proxy({}), resolver, sessions);
 
     await expect(guard.canActivate(context)).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
   });
@@ -134,10 +143,15 @@ describe("AdminCapabilityGuard asks identity the route's own question", () => {
       { capability, eventType: `admin.x.y.v1`, entity: "x" },
       SESSION,
     );
-    const guard = new AdminCapabilityGuard(reflector, proxy({ checkCapability }), resolver);
+    const guard = new AdminCapabilityGuard(
+      reflector,
+      proxy({ checkCapability }),
+      resolver,
+      sessions,
+    );
 
     await expect(guard.canActivate(context)).resolves.toBe(true);
-    expect(checkCapability).toHaveBeenCalledWith(ACTOR, capability, expect.any(String));
+    expect(checkCapability).toHaveBeenCalledWith(ACTOR, capability, expect.any(String), undefined);
   });
 
   it.each(ADMIN_CAPABILITIES)(
@@ -152,7 +166,12 @@ describe("AdminCapabilityGuard asks identity the route's own question", () => {
         { capability, eventType: "admin.x.y.v1", entity: "x" },
         SESSION,
       );
-      const guard = new AdminCapabilityGuard(reflector, proxy({ checkCapability }), resolver);
+      const guard = new AdminCapabilityGuard(
+        reflector,
+        proxy({ checkCapability }),
+        resolver,
+        sessions,
+      );
 
       await expect(guard.canActivate(context)).rejects.toMatchObject({
         code: "FORBIDDEN",
@@ -178,10 +197,11 @@ describe("AdminCapabilityGuard asks identity the route's own question", () => {
       reflector,
       proxy({ checkCapability, hasAnyInternalRole }),
       resolver,
+      sessions,
     );
 
     await expect(guard.canActivate(context)).resolves.toBe(true);
-    expect(hasAnyInternalRole).toHaveBeenCalledWith(ACTOR, expect.any(String));
+    expect(hasAnyInternalRole).toHaveBeenCalledWith(ACTOR, expect.any(String), undefined);
     expect(checkCapability).not.toHaveBeenCalled();
   });
 
@@ -197,7 +217,12 @@ describe("AdminCapabilityGuard asks identity the route's own question", () => {
       },
       SESSION,
     );
-    const guard = new AdminCapabilityGuard(reflector, proxy({ hasAnyInternalRole }), resolver);
+    const guard = new AdminCapabilityGuard(
+      reflector,
+      proxy({ hasAnyInternalRole }),
+      resolver,
+      sessions,
+    );
 
     await expect(guard.canActivate(context)).rejects.toMatchObject({
       code: "FORBIDDEN",
@@ -218,8 +243,88 @@ describe("AdminCapabilityGuard asks identity the route's own question", () => {
       { capability, eventType: "admin.user.read.v1", entity: "user" },
       SESSION,
     );
-    const guard = new AdminCapabilityGuard(reflector, proxy({ checkCapability }), resolver);
+    const guard = new AdminCapabilityGuard(
+      reflector,
+      proxy({ checkCapability }),
+      resolver,
+      sessions,
+    );
 
     await expect(guard.canActivate(context)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+
+describe("AdminCapabilityGuard and a passkey credential", () => {
+  it("sends the session credential, never an id from the request body, and ends a dead session", async () => {
+    const revoke = vi.fn(async () => undefined);
+    const checkCapability = vi.fn().mockResolvedValue({
+      allowed: false,
+      decisionId: UUIDv7(),
+      reasonCode: "DENIED_PASSKEY_CREDENTIAL",
+    });
+    const session = {
+      ...SESSION,
+      passkeyCredentialId: "from-session",
+    } as SessionRecord;
+    const reflector = {
+      getAllAndOverride: () => ({
+        capability: "admin_break_glass",
+        eventType: "admin.x.v1",
+        entity: "x",
+      }),
+    } as unknown as Reflector;
+    const context = {
+      switchToHttp: () => ({
+        getRequest: () => ({
+          session,
+          correlationId: "corr-1",
+          body: {
+            actorUserId: "018f0000-0000-7000-8000-000000000999",
+            passkeyCredentialId: "from-browser",
+          },
+        }),
+      }),
+      getHandler: () => () => undefined,
+      getClass: () => class {},
+    } as unknown as ExecutionContext;
+    const guard = new AdminCapabilityGuard(reflector, proxy({ checkCapability }), resolver, {
+      revoke,
+    } as never);
+
+    await expect(guard.canActivate(context)).rejects.toMatchObject({
+      code: "UNAUTHENTICATED",
+    });
+    expect(checkCapability).toHaveBeenCalledWith(
+      ACTOR,
+      "admin_break_glass",
+      "corr-1",
+      "from-session",
+    );
+    expect(revoke).toHaveBeenCalledWith("s1");
+  });
+
+  it("does not send a credential id for a link session", async () => {
+    const checkCapability = vi.fn().mockResolvedValue({
+      allowed: true,
+      decisionId: UUIDv7(),
+      reasonCode: "AUTHORIZED_BY_INTERNAL_ROLE",
+    });
+    const { reflector, context } = contextWith(
+      { capability: "admin_users_read", eventType: "admin.user.read.v1", entity: "user" },
+      SESSION,
+    );
+    const guard = new AdminCapabilityGuard(
+      reflector,
+      proxy({ checkCapability }),
+      resolver,
+      sessions,
+    );
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(checkCapability).toHaveBeenCalledWith(
+      ACTOR,
+      "admin_users_read",
+      expect.any(String),
+      undefined,
+    );
   });
 });

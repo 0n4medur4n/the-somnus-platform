@@ -1,7 +1,10 @@
-import { type CanActivate, type ExecutionContext, Injectable } from "@nestjs/common";
+import { type CanActivate, type ExecutionContext, Inject, Injectable } from "@nestjs/common";
+import type { CloudRunClient } from "@somnus/cloud-run-client";
 import { ErrorCode, SomnusError } from "@somnus/errors";
 import { loadEdgeConfig } from "../../config/edge-config.js";
+import { IDENTITY_CLIENT } from "../../infrastructure/internal-clients/internal-clients.module.js";
 import type { RequestWithSession } from "./current-session.decorator.js";
+import { assertPasskeyCredentialAlive } from "./passkey-session-liveness.js";
 import { SessionService } from "./session.service.js";
 
 /**
@@ -20,7 +23,10 @@ import { SessionService } from "./session.service.js";
 export class SessionGuard implements CanActivate {
   private readonly cookieName = loadEdgeConfig(process.env).SESSION_COOKIE_NAME;
 
-  constructor(private readonly sessions: SessionService) {}
+  constructor(
+    private readonly sessions: SessionService,
+    @Inject(IDENTITY_CLIENT) private readonly identity: CloudRunClient,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context
@@ -35,6 +41,10 @@ export class SessionGuard implements CanActivate {
 
     const session = await this.sessions.validate(unsigned.value);
     if (!session) throw this.unauthenticated(correlationId);
+    // A removed, revoked or locked passkey ends the session that was created
+    // with it, on this request (ADR 0027 decision 8). Link sessions carry no
+    // credential id and skip the question.
+    await assertPasskeyCredentialAlive(this.identity, this.sessions, session, correlationId);
 
     req.session = session;
     return true;

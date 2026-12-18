@@ -3,7 +3,7 @@ import { Reflector } from "@nestjs/core";
 import { ErrorCode, SomnusError } from "@somnus/errors";
 import { correlationOf, requireSession } from "../../common/composition.util.js";
 import { ActorResolver } from "../sessions/actor-resolver.service.js";
-import type { SessionRecord } from "../sessions/session.service.js";
+import { type SessionRecord, SessionService } from "../sessions/session.service.js";
 import { AdminProxyService } from "./admin.service.js";
 import { ADMIN_ROUTE_KEY, type AdminRouteMeta } from "./admin-route.decorator.js";
 
@@ -25,6 +25,7 @@ export class AdminCapabilityGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly admin: AdminProxyService,
     private readonly actorResolver: ActorResolver,
+    private readonly sessions: SessionService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -56,18 +57,40 @@ export class AdminCapabilityGuard implements CanActivate {
       });
     }
     const actorId = await this.actorResolver.resolve(session, correlationId);
+    const credentialId = session.passkeyCredentialId;
 
-    const decision =
-      meta.capability === "any_internal_role"
-        ? await this.admin.hasAnyInternalRole(actorId, correlationId)
-        : await this.admin.checkCapability(actorId, meta.capability, correlationId);
+    try {
+      const decision =
+        meta.capability === "any_internal_role"
+          ? await this.admin.hasAnyInternalRole(actorId, correlationId, credentialId)
+          : await this.admin.checkCapability(actorId, meta.capability, correlationId, credentialId);
 
-    if (!decision.allowed) {
-      throw new SomnusError(ErrorCode.FORBIDDEN, "Not allowed in the admin console.", {
-        correlationId,
-        details: { reasonCode: decision.reasonCode },
-      });
+      if (decision.reasonCode === "DENIED_PASSKEY_CREDENTIAL") {
+        await this.sessions.revoke(session.sessionId);
+        throw new SomnusError(ErrorCode.UNAUTHENTICATED, "Authentication is required.", {
+          correlationId,
+        });
+      }
+      if (!decision.allowed) {
+        throw new SomnusError(ErrorCode.FORBIDDEN, "Not allowed in the admin console.", {
+          correlationId,
+          details: { reasonCode: decision.reasonCode },
+        });
+      }
+      return true;
+    } catch (error) {
+      if (isPasskeyCredentialDenial(error)) {
+        await this.sessions.revoke(session.sessionId);
+        throw new SomnusError(ErrorCode.UNAUTHENTICATED, "Authentication is required.", {
+          correlationId,
+        });
+      }
+      throw error;
     }
-    return true;
   }
+}
+
+function isPasskeyCredentialDenial(error: unknown): boolean {
+  if (!(error instanceof SomnusError)) return false;
+  return error.details["reasonCode"] === "DENIED_PASSKEY_CREDENTIAL";
 }

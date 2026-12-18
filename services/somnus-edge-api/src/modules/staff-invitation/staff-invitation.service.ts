@@ -8,6 +8,7 @@ import type { CloudRunClient } from "@somnus/cloud-run-client";
 import { ErrorCode, SomnusError } from "@somnus/errors";
 import { correlationOf, requireSession } from "../../common/composition.util.js";
 import { IDENTITY_CLIENT } from "../../infrastructure/internal-clients/internal-clients.module.js";
+import { assertPasskeyCredentialAlive } from "../sessions/passkey-session-liveness.js";
 import { type SessionRecord, SessionService } from "../sessions/session.service.js";
 
 /**
@@ -28,6 +29,7 @@ export class StaffInvitationService {
   ): Promise<StaffInvitationPendingResponse> {
     const correlationId = correlationOf(rawCorrelationId);
     const active = requireSession(session, correlationId);
+    await assertPasskeyCredentialAlive(this.identity, this.sessions, active, correlationId);
     if (!active.email) return { invitation: null };
     const response = await this.identity.post("/internal/v1/staff-invitations/pending", {
       correlationId,
@@ -43,6 +45,7 @@ export class StaffInvitationService {
   async accept(session: SessionRecord | undefined, rawCorrelationId?: string): Promise<void> {
     const correlationId = correlationOf(rawCorrelationId);
     const active = requireSession(session, correlationId);
+    await assertPasskeyCredentialAlive(this.identity, this.sessions, active, correlationId);
     if (!active.email) {
       throw new SomnusError(ErrorCode.VALIDATION_FAILED, "A verified email is required.", {
         correlationId,
