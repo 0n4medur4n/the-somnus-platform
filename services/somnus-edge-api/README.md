@@ -35,6 +35,7 @@ non-root Dockerfile).
 | GET | `/v1/consents/current` | Actor's consent standing, proxied from consent (8.2). |
 | POST | `/v1/consents` | Record consent, proxied from consent (8.2). |
 | POST | `/v1/consents/:id/withdraw` | Withdraw consent, proxied from consent (8.2). |
+| GET / POST | `/v1/kids/sessions/:sessionId/diary` | Read or record an accepted Kids v0.6 diary. Morpheo owns validation, access and storage. |
 | GET | `/v1/mi-sueno/config` | Mi Sueño: `{ "enabled": true }` for a listed, consenting person; otherwise the gates' answer. No wellness call. |
 | GET | `/v1/mi-sueno/state?deviceId=` | Mi Sueño: the device's high-water mark, proxied from wellness. |
 | POST | `/v1/mi-sueno/sync` | Mi Sueño: the one write route, proxied from wellness (ADR 0036). CSRF-protected. |

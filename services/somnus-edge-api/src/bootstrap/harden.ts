@@ -63,6 +63,7 @@ const CSRF_EXEMPT = new Set([
 const FUNNEL_ANONYMOUS_POST = /^\/v1\/funnel\/sessions(?:\/[^/]+\/(?:answers|back|rewind))?$/;
 /** Same shape as the adult interview: the guardian may not have a session yet. */
 const KIDS_ANONYMOUS_POST = /^\/v1\/kids\/sessions(?:\/[^/]+\/(?:answers|back|rewind))?$/;
+const KIDS_DIARY_POST = /^\/v1\/kids\/sessions\/[^/]+\/diary$/;
 
 export function isCsrfExempt(path: string): boolean {
   if (CSRF_EXEMPT.has(path)) return true;
@@ -136,7 +137,8 @@ export async function applyHardening(
 
   fastify.addHook("preHandler", (req: FastifyRequest, reply: FastifyReply, done: () => void) => {
     const path = req.url.split("?")[0] ?? req.url;
-    if (STATE_CHANGING.has(req.method) && !isCsrfExempt(path)) {
+    const anonymousKidsDiary = KIDS_DIARY_POST.test(path) && !sessionIdOf(req, config);
+    if (STATE_CHANGING.has(req.method) && !isCsrfExempt(path) && !anonymousKidsDiary) {
       // The pending mark is how the exception filter knows which 403s were
       // CSRF rejections (see csrf-state.ts). It is cleared only when the token
       // verifies.

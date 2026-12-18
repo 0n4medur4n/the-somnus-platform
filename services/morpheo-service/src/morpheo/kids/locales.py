@@ -28,6 +28,16 @@ def locale_bundle(locale: str) -> dict[str, Any]:
     return raw
 
 
+@lru_cache(maxsize=1)
+def v06_translations() -> dict[str, Any]:
+    raw: dict[str, Any] = json.loads((PROMPTS_DIR / "v06.json").read_text(encoding="utf-8"))
+    return raw
+
+
+def v06_text(locale: str, section: str, key: str) -> str:
+    return str(v06_translations()[locale][section][key])
+
+
 def question_text(question: Question, locale: str, age: int | None) -> str:
     """The prompt for this age. A variant replaces the base text inside its band."""
     variant = _variant(question, age)
@@ -38,6 +48,8 @@ def question_text(question: Question, locale: str, age: int | None) -> str:
     bundle = locale_bundle(locale)
     if variant is not None:
         return str(bundle["variants"][question.id][variant])
+    if question.ui and question.id in v06_translations()[locale]["questions"]:
+        return v06_text(locale, "questions", question.id)
     return str(bundle["questions"][question.id])
 
 
@@ -49,12 +61,16 @@ def option_label(question_id: str, option: str, locale: str) -> str:
 def message(artifact: KidsArtifact, key: str, locale: str) -> str:
     if locale == "es":
         return artifact.messages[key]
+    if artifact.stages and key in v06_translations()[locale]["messages"]:
+        return v06_text(locale, "messages", key)
     return str(locale_bundle(locale)["messages"][key])
 
 
-def closure_text(rule_id: str, spanish: str, locale: str) -> str:
+def closure_text(rule_id: str, spanish: str, locale: str, *, adaptive: bool = False) -> str:
     if locale == "es":
         return spanish
+    if adaptive and rule_id in v06_translations()[locale]["closure"]:
+        return v06_text(locale, "closure", rule_id)
     return str(locale_bundle(locale)["closure"][rule_id])
 
 

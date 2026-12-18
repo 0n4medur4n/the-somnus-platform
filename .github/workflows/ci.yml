@@ -500,6 +500,8 @@ jobs:
       # starts identity (:3001) + edge-api (:8090) and runs the golden
       # path (es + ca). The Playwright webServer serves the SPA on :5173.
       - name: E2E golden path (emulators + full stack)
+        env:
+          KIDS_V06_ENABLED: "true"
         run: |
           pnpm exec firebase emulators:exec \
             --only auth,firestore \

@@ -11,7 +11,7 @@ from typing import Any, Literal
 
 from morpheo.kids.artifact import KidsArtifact, Question
 
-Kind = Literal["known", "unknown", "na"]
+Kind = Literal["known", "unknown", "na", "not_asked"]
 _BRANCH = frozenset({"I", "R", "H", "D", "P", "N", "E", "C", "M"})
 _CORE = frozenset({"F0", "L", "BISQ", "BEARS", "COMMON", "HABITS", "ACTION", "END"})
 
@@ -45,13 +45,33 @@ class Val:
 class SessionEval:
     """One pure pass over a set of answers. Nothing here calls a model or a clock."""
 
-    def __init__(self, artifact: KidsArtifact, answers: dict[str, Any]) -> None:
+    def __init__(
+        self,
+        artifact: KidsArtifact,
+        answers: dict[str, Any],
+        context: dict[str, bool] | None = None,
+    ) -> None:
         self.artifact = artifact
         self.answers = answers
         self._memo: dict[str, Val] = {}
         self._stack: set[str] = set()
         self._pattern_scope = False
         self.correction = False
+        self.context = context or {}
+
+    def applicability(self, question: Question) -> Val:
+        if self.artifact.stages:
+            gates = (
+                self._eval(stage.when)
+                for stage in self.artifact.stages
+                if stage.id in self.artifact.question_groups[question.id]
+            )
+            group = _any(gates)
+            if not group.is_true:
+                return group if group.kind in {"unknown", "not_asked"} else Val.na()
+        elif not self._group_applies(question):
+            return Val.na()
+        return self.when(question)
 
     def age(self) -> int | None:
         raw = self.answers.get("age")
@@ -91,12 +111,26 @@ class SessionEval:
     def ref(self, name: str) -> Val:
         if name in self.artifact.derived:
             return self.derived(name)
+        if name in self.artifact.context_flags:
+            return Val.known(self.context.get(name, False))
         if name not in self.artifact.questions:
             return Val.unknown()
         return self._question(name)
 
     def _derived(self, name: str) -> Val:
         instrument = self.instrument()
+        if self.artifact.stages:
+            if name == "pattern":
+                age = self.age()
+                if age is None:
+                    return self.ref("age")
+                if age < self.artifact.normative_before:
+                    return Val.na()
+                if instrument == "BEARS" and self.derived("sleep_difficulty").is_false:
+                    return Val.known(False)
+                if instrument == "BISQ" and self.derived("route_I").is_false:
+                    return Val.na()
+            return self._eval(self.artifact.derived[name])
         if name == "BISQ_flag" and instrument != "BISQ":
             return Val.na()
         if name == "fragment" and instrument != "BISQ":
@@ -146,19 +180,40 @@ class SessionEval:
 
     def _question(self, name: str) -> Val:
         question = self.artifact.questions[name]
-        if not self._group_applies(question):
-            return Val.na()
-        clause = self.when(question)
+        # Stage predicates can refer to their own branch answers (H -> better).
+        # Each branch input has a separate prerequisite or is usable only once
+        # explicitly collected. The age stages must also scope their inputs.
+        if self.artifact.stages:
+            clause = self._adaptive_question_scope(question)
+        else:
+            if not self._group_applies(question):
+                return Val.na()
+            clause = self.when(question)
         if clause.kind == "na" or clause.is_false:
             return Val.na()
         if name not in self.answers:
+            if self.artifact.stages:
+                return Val("not_asked") if clause.is_true else clause
             return self._missing(name)
-        if clause.kind == "unknown":
-            return Val.unknown()
+        if not clause.is_true:
+            return clause
         raw = self.answers[name]
         if raw is None:
             return Val.unknown()
         return Val.known(raw)
+
+    def _adaptive_question_scope(self, question: Question) -> Val:
+        groups = self.artifact.question_groups[question.id]
+        if "ENTRY" in groups:
+            return self.when(question)
+        age = self.age()
+        if age is None:
+            return self.ref("age")
+        if age >= self.artifact.adult_min_months:
+            return Val.na()
+        if all(group in {"L", "BISQ", "BEARS"} for group in groups):
+            return self.applicability(question)
+        return self.when(question)
 
     def _group_applies(self, question: Question) -> bool:
         age = self.age()
@@ -217,8 +272,8 @@ class SessionEval:
             return self._sum(node[1:])
         if op == "scope":
             return self._scope(node[1], node[2], node[3])
-        if op == "outside_age":
-            return self._outside_age()
+        if op in {"outside_age", "below_age"}:
+            return self._outside_age(below_only=op == "below_age")
         if op == "above_p90":
             return self._above_p90(str(node[2]))
         return Val.unknown()
@@ -228,8 +283,10 @@ class SessionEval:
         seen = False
         for name in names:
             value = self.ref(str(name))
-            if value.kind == "na":
+            if value.kind == "na" and not self.artifact.stages:
                 continue
+            if value.kind != "known" and self.artifact.stages:
+                return value
             if value.kind != "known" or isinstance(value.raw, bool):
                 return Val.unknown()
             if not isinstance(value.raw, (int, float)):
@@ -240,25 +297,33 @@ class SessionEval:
             return Val.na()
         if total > 1440:
             self.correction = True
+            if self.artifact.stages:
+                return Val.unknown()
         return Val.known(total)
 
     def _scope(self, start: int, end: int, expr: Any) -> Val:
         age = self.age()
         if age is None:
-            return Val.unknown()
+            return self.ref("age") if self.artifact.stages else Val.unknown()
         if age < start or age > end:
             return Val.na()
         return self._eval(expr)
 
-    def _outside_age(self) -> Val:
+    def _outside_age(self, *, below_only: bool = False) -> Val:
         age = self.age()
+        if self.artifact.stages:
+            blocked = self._adaptive_reference_gate()
+            if blocked is not None:
+                return blocked
         total = self.derived("total")
+        if self.artifact.stages and total.kind != "known":
+            return total
         if age is None or total.kind != "known" or isinstance(total.raw, bool):
             return Val.unknown() if total.kind != "na" else Val.na()
         for start, end, low, high in self.artifact.hours:
             if start <= age <= end:
                 minutes = int(total.raw)
-                return Val.known(minutes < low * 60 or minutes > high * 60)
+                return Val.known(minutes < low * 60 or (not below_only and minutes > high * 60))
         return Val.na()
 
     def _above_p90(self, column: str) -> Val:
@@ -268,17 +333,38 @@ class SessionEval:
         row = self.artifact.p90_rows.get(age)
         if row is None or column not in row:
             return Val.na()
+        if self.artifact.stages:
+            blocked = self._adaptive_reference_gate()
+            if blocked is not None:
+                return blocked
         value = self.ref(column)
+        if self.artifact.stages and value.kind != "known":
+            return value
         if value.kind != "known" or isinstance(value.raw, bool):
             return Val.na() if value.kind == "na" else Val.unknown()
         if not isinstance(value.raw, (int, float)):
             return Val.unknown()
         return Val.known(float(value.raw) > row[column])
 
+    def _adaptive_reference_gate(self) -> Val | None:
+        age = self.age()
+        if age is None:
+            return self.ref("age")
+        if age < self.artifact.normative_before:
+            return Val.na()
+        if age < self.artifact.bisq_before:
+            preterm = self.ref("preterm")
+            if preterm.is_true:
+                return Val.na()
+            if preterm.kind != "known":
+                return preterm
+        return None
+
 
 def _any(values: Any) -> Val:
     saw_value = False
     unknown = False
+    pending = False
     for value in values:
         if value.kind == "na":
             continue
@@ -287,16 +373,21 @@ def _any(values: Any) -> Val:
             return Val.known(True)
         if value.kind == "unknown":
             unknown = True
+        if value.kind == "not_asked":
+            pending = True
     if not saw_value:
         return Val.na()
     if unknown:
         return Val.unknown()
+    if pending:
+        return Val("not_asked")
     return Val.known(False)
 
 
 def _all(values: Any) -> Val:
     saw_value = False
     unknown = False
+    pending = False
     for value in values:
         if value.kind == "na":
             continue
@@ -305,10 +396,14 @@ def _all(values: Any) -> Val:
             return Val.known(False)
         if value.kind == "unknown":
             unknown = True
+        if value.kind == "not_asked":
+            pending = True
     if not saw_value:
         return Val.na()
     if unknown:
         return Val.unknown()
+    if pending:
+        return Val("not_asked")
     return Val.known(True)
 
 
@@ -316,7 +411,7 @@ def _compare(op: str, left: Val, right: Any) -> Val:
     if left.kind != "known":
         return Val(left.kind)
     if op == "eq":
-        return Val.known(left.raw == right)
+        return Val.known(type(left.raw) is type(right) and left.raw == right)
     if isinstance(left.raw, bool) or not isinstance(left.raw, (int, float)):
         return Val.unknown()
     if not isinstance(right, (int, float)) or isinstance(right, bool):

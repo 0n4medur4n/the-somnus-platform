@@ -47,20 +47,27 @@ class Snapshot:
     blocked: str | None
     correction: bool
     normative_review: bool
+    criteria: tuple[tuple[str, bool | str | None], ...] = ()
 
     @property
     def closure_ids(self) -> tuple[str, ...]:
         return tuple(rule.id for rule in self.closure)
 
 
-def evaluate(answers: dict[str, Any], artifact: KidsArtifact | None = None) -> Snapshot:
+def evaluate(
+    answers: dict[str, Any],
+    artifact: KidsArtifact | None = None,
+    context: dict[str, bool] | None = None,
+) -> Snapshot:
     """Evaluate ``answers``. Missing keys are unasked. ``None`` is unknown, never no."""
     art = artifact or kids_artifact()
-    ev = SessionEval(art, answers)
+    ev = SessionEval(art, answers, context)
     instrument = ev.instrument()
-    if instrument == "adult":
+    if instrument == "adult" and not art.stages:
         return _adult(art)
     priority, reasons = _priority(ev)
+    if instrument == "adult" and priority not in {"U0", "U1"}:
+        return _adult(art)
     review = _review(ev)
     missing = _missing(ev)
     completeness = "UX" if missing or ev.correction or review or priority is None else "complete"
@@ -85,15 +92,16 @@ def evaluate(answers: dict[str, Any], artifact: KidsArtifact | None = None) -> S
         legacy=_tri(ev.derived("legacy")),
         duration=_tri(ev.derived("duration")),
         pattern=_tri(ev.derived("pattern")),
-        diary=_diary(answers),
+        diary=_diary(answers) if not art.stages or ev.derived("screen").is_true else "not_offered",
         reasons=tuple(reasons),
         closure=closure,
         missing=tuple(missing),
         confirmed=answers.get("confirm") is True,
         handoff=None,
-        blocked=_blocked(answers),
+        blocked=_blocked(answers, adaptive=bool(art.stages)),
         correction=ev.correction,
         normative_review=review,
+        criteria=_criteria(ev) if art.stages else (),
     )
 
 
@@ -177,18 +185,33 @@ def _adult(artifact: KidsArtifact) -> Snapshot:
 
 
 def _priority(ev: SessionEval) -> tuple[str | None, list[Reason]]:
-    for code in ("U0", "U1", "U2", "U3"):
-        value = ev._eval(ev.artifact.priority_rules[code])
+    for code in ev.artifact.priority_order:
+        if code == "U4":
+            continue
+        value = _priority_value(ev, ev.artifact.priority_rules[code])
         if value.is_true:
             return code, _reasons(ev, code)
     return None, []
 
 
 def _priority_unknown(ev: SessionEval) -> bool:
-    for code in ("U0", "U1", "U2", "U3"):
-        if ev._eval(ev.artifact.priority_rules[code]).kind == "unknown":
-            return True
-    return False
+    return any(
+        _priority_value(ev, expr).kind in {"unknown", "not_asked"}
+        for expr in ev.artifact.priority_rules.values()
+    )
+
+
+def _priority_value(ev: SessionEval, expr: Any) -> Val:
+    if ev.artifact.stages and isinstance(expr, list) and expr[0] in {"any", "all"}:
+        values = [_priority_value(ev, child) for child in expr[1:]]
+        if expr[0] == "all" and any(value.kind == "na" for value in values):
+            # A compound escalation requires evidence for every criterion.
+            # An inapplicable recurrence cannot corroborate severe impact.
+            return Val.na()
+        from morpheo.kids.eval import _all, _any
+
+        return (_all if expr[0] == "all" else _any)(values)
+    return ev._eval(expr)
 
 
 def _reasons(ev: SessionEval, code: str) -> list[Reason]:
@@ -198,7 +221,7 @@ def _reasons(ev: SessionEval, code: str) -> list[Reason]:
 
 
 def _leaves(ev: SessionEval, node: Any, found: list[str]) -> None:
-    if not ev._eval(node).is_true:
+    if not _priority_value(ev, node).is_true:
         return
     art = ev.artifact
     if isinstance(node, str) and node in art.questions:
@@ -221,6 +244,16 @@ def _leaves(ev: SessionEval, node: Any, found: list[str]) -> None:
 def _missing(ev: SessionEval) -> list[str]:
     missing: list[str] = []
     for question in ev.artifact.questions.values():
+        if ev.artifact.stages:
+            if (
+                question.ui
+                and question.ui.required_to_advance
+                and question.id not in _OPTIONAL
+                and ev.applicability(question).is_true
+                and ev.ref(question.id).kind in {"unknown", "not_asked"}
+            ):
+                missing.append(question.id)
+            continue
         if question.kind == "text" or question.id in _OPTIONAL:
             continue
         value = ev._question(question.id)
@@ -230,6 +263,9 @@ def _missing(ev: SessionEval) -> list[str]:
 
 
 def _review(ev: SessionEval) -> bool:
+    if ev.artifact.stages:
+        # A known history contextualizes the reference without changing priority.
+        return False
     return ev._flag("preterm") or ev._flag("development")
 
 
@@ -258,12 +294,29 @@ def _diary(answers: dict[str, Any]) -> str:
     return "pending"
 
 
-def _blocked(answers: dict[str, Any]) -> str | None:
+def _blocked(answers: dict[str, Any], *, adaptive: bool = False) -> str | None:
+    if adaptive:
+        for key in ("danger", "today", "age", "guardian"):
+            if key in answers and answers[key] is None:
+                return key
     if answers.get("guardian") is False:
         return "guardian"
     if "age" in answers and not isinstance(answers["age"], int):
         return "age"
     return None
+
+
+def _criteria(ev: SessionEval) -> tuple[tuple[str, bool | str | None], ...]:
+    if ev.age() is None or ev._eval(["lt", "age", ev.artifact.normative_before]).is_true:
+        return tuple((key, "NA") for key in "ABCDE")
+    clauses = (
+        "sleep_difficulty",
+        "impact",
+        "opportunity",
+        ["all", ["ge", "frequency", 3], ["ge", "days", 3]],
+        "months",
+    )
+    return tuple((key, _tri(ev._eval(expr))) for key, expr in zip("ABCDE", clauses, strict=True))
 
 
 def _bool(value: Val) -> bool | None:

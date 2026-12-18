@@ -34,11 +34,14 @@ from morpheo.infrastructure.db import create_engine_from_url
 from morpheo.infrastructure.errors import register_exception_handlers
 from morpheo.infrastructure.logging import configure_logging
 from morpheo.instruments.definitions import load_registry
+from morpheo.kids.artifact import kids_v06_artifact
 from morpheo.settings.config import Settings, load_settings
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or load_settings()
+    if settings.kids_funnel_enabled and settings.use_kids_v06:
+        kids_v06_artifact()
     configure_logging(
         service=settings.service_name,
         env=settings.env,

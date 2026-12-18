@@ -15,12 +15,46 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
 
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
 CLINICAL_DIR = Path(__file__).resolve().parents[3] / "clinical"
 ARTIFACT_FILE = CLINICAL_DIR / "Morpheo_Kids_v04.json"
+V06_FILE = CLINICAL_DIR / "Morpheo_Kids_v06.json"
+V06_DRAFT_FILE = CLINICAL_DIR / "Morpheo_Kids_v06_draft.json"
+V06_VERSION = "0.6.0"
+V06_DRAFT_VERSION = "0.6.0-draft"
 PROMPTS_DIR = CLINICAL_DIR / "kids" / "prompts"
 
-AnswerKind = Literal["bool", "int", "number", "min", "clock", "text", "enum"]
-_OPS = frozenset({"any", "all", "eq", "ge", "gt", "lt", "sum", "scope", "outside_age", "above_p90"})
+AnswerKind = Literal[
+    "bool", "int", "number", "min", "clock", "text", "enum", "multi_select", "object"
+]
+Status = Literal["known", "unknown", "not_observed", "declined"]
+Component = Literal[
+    "single_select",
+    "multi_select",
+    "textarea",
+    "duration",
+    "time",
+    "age_years_months",
+    "integer",
+    "number",
+    "field_group",
+]
+_OPS = frozenset(
+    {
+        "any",
+        "all",
+        "eq",
+        "ge",
+        "gt",
+        "lt",
+        "sum",
+        "scope",
+        "outside_age",
+        "below_age",
+        "above_p90",
+    }
+)
 _ROUTE_GROUPS = frozenset({"I", "R", "H", "D", "P", "N", "E", "C", "M"})
 _FLOW_L = re.compile(r"^L if age < (\d+)$")
 _FLOW_INSTRUMENT = re.compile(r"^BISQ if age < (\d+) else BEARS$")
@@ -43,6 +77,114 @@ class KidsArtifactError(ValueError):
     """The protocol file is not safe to execute."""
 
 
+class UiOption(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    value: str | bool
+    label: str = Field(min_length=1)
+    exclusive: bool = False
+
+
+class UiField(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    id: str
+    label: str = Field(min_length=1)
+    component: Literal["time", "textarea", "quantity_unit"]
+    required: bool
+    allowed_statuses: list[Status]
+    format: Literal["HH:mm"] | None = None
+    max_length: int | None = Field(default=None, gt=0, le=2000)
+    min: int | None = Field(default=None, ge=0)
+    integer: Literal[True] | None = None
+    units: list[Literal["seconds", "minutes", "hours"]] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_component(self) -> UiField:
+        _status_list(self.allowed_statuses)
+        if self.component == "time" and self.format != "HH:mm":
+            raise KidsArtifactError("time fields require HH:mm")
+        if self.component == "textarea" and self.max_length is None:
+            raise KidsArtifactError("text fields require a length limit")
+        if self.component == "quantity_unit" and (
+            self.integer is not True
+            or self.min is None
+            or not self.units
+            or len(self.units) != len(set(self.units))
+        ):
+            raise KidsArtifactError("quantity fields require distinct units and a minimum")
+        return self
+
+
+class UiDetail(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    optional: Literal[True]
+    max_length: int = Field(gt=0, le=300)
+    store_separately: Literal[True]
+
+
+class QuestionUi(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    component: Component
+    allowed_statuses: list[Status]
+    allow_free_text: bool
+    required_to_advance: bool
+    options: list[UiOption] = Field(default_factory=list)
+    options_from: Literal["matched_optional_closure_ids"] | None = None
+    max_selected: int | None = Field(default=None, gt=0)
+    fields: list[UiField] = Field(default_factory=list)
+    min: int | None = Field(default=None, ge=0)
+    max: int | None = Field(default=None, ge=0)
+    step: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    unit: str | None = None
+    years_min: Literal[0] | None = None
+    years_max: Literal[150] | None = None
+    months_min: Literal[0] | None = None
+    months_max: Literal[11] | None = None
+    normalize: Literal["12*years+months"] | None = None
+    format: Literal["HH:mm"] | None = None
+    max_length: int | None = Field(default=None, gt=0, le=2000)
+    skip_label: str | None = None
+    skip_semantics: str | None = None
+    other_detail: UiDetail | None = None
+    prefill_from_verified_profile: bool = False
+
+    @model_validator(mode="after")
+    def validate_component(self) -> QuestionUi:
+        _status_list(self.allowed_statuses)
+        _unique_ids(self.options, "options", lambda option: option.value)
+        _unique_ids(self.fields, "fields", lambda field: field.id)
+        if self.min is not None and self.max is not None and self.min > self.max:
+            raise KidsArtifactError("question has an inverted range")
+        if self.component in {"single_select", "multi_select"} and not (
+            bool(self.options) ^ bool(self.options_from)
+        ):
+            raise KidsArtifactError("select must have one source of options")
+        if self.allow_free_text != (self.component == "textarea"):
+            raise KidsArtifactError("free text requires a textarea")
+        if self.component == "textarea" and self.max_length is None:
+            raise KidsArtifactError("textarea requires a length limit")
+        if self.component == "time" and self.format != "HH:mm":
+            raise KidsArtifactError("time requires HH:mm")
+        if (self.component == "field_group") != bool(self.fields):
+            raise KidsArtifactError("field_group requires explicit fields")
+        if self.other_detail and not any(option.value == "other" for option in self.options):
+            raise KidsArtifactError("detail requires an explicit other option")
+        return self
+
+
+def _status_list(statuses: list[Status]) -> None:
+    if "known" not in statuses or len(statuses) != len(set(statuses)):
+        raise KidsArtifactError("allowed_statuses must be unique and include known")
+
+
+def _unique_ids(items: list[Any], label: str, key: Any) -> None:
+    if len(items) != len({key(item) for item in items}):
+        raise KidsArtifactError(f"duplicate {label}")
+
+
 @dataclass(frozen=True)
 class Question:
     id: str
@@ -54,6 +196,13 @@ class Question:
     maximum: int | None
     options: tuple[str, ...]
     unit: str | None
+    ui: QuestionUi | None = None
+
+
+@dataclass(frozen=True)
+class Stage:
+    id: str
+    when: Any
 
 
 @dataclass(frozen=True)
@@ -96,6 +245,10 @@ class KidsArtifact:
     infant_before: int
     bisq_before: int
     normative_before: int
+    stages: tuple[Stage, ...] = ()
+    context_flags: frozenset[str] = frozenset()
+    diary_target: int = 15
+    diary_minimum: int = 7
 
     def question(self, question_id: str) -> Question:
         try:
@@ -112,7 +265,8 @@ def parse(raw: dict[str, Any], *, sha256: str) -> KidsArtifact:
     if not isinstance(raw.get("production_enabled"), bool):
         raise KidsArtifactError("production_enabled must be a boolean")
 
-    questions = _questions(raw.get("questions"))
+    adaptive = "stages" in raw
+    questions = _questions(raw.get("questions"), adaptive=adaptive)
     groups = _groups(raw.get("groups"), questions)
     question_groups = _invert(groups)
     missing = [qid for qid in questions if qid not in question_groups]
@@ -125,16 +279,25 @@ def parse(raw: dict[str, Any], *, sha256: str) -> KidsArtifact:
     priority = raw.get("priority_first_true")
     if not isinstance(priority, dict):
         raise KidsArtifactError("priority_first_true must be an object")
-    names = set(questions) | set(derived)
+    context = (
+        frozenset(_object(raw.get("context_flags"), "context_flags")) if adaptive else frozenset()
+    )
+    names = set(questions) | set(derived) | context
+    if len(names) != len(questions) + len(derived) + len(context):
+        raise KidsArtifactError("question, derived and context ids must be disjoint")
     for name, expr in {**derived, **priority}.items():
         _walk(expr, names, where=name)
-    _cycles(derived)
+    stages = _stages(raw["stages"], groups, names) if adaptive else ()
+    predicates = {qid: question.when for qid, question in questions.items()} if adaptive else {}
+    for qid, expr in predicates.items():
+        _walk(expr, names, where=qid)
+    _cycles({**derived, **predicates})
 
     hours, p90_columns, p90_rows = _references(raw.get("references"))
-    _check_p90_columns({**derived, **priority}, p90_columns)
+    _check_p90_columns({**derived, **priority, **predicates}, p90_columns)
     closure, immediate, follow_up, max_goals = _closure(raw.get("closure"), names)
-    flow = _flow(raw.get("flow"))
-    infant_before, bisq_before = _thresholds(flow)
+    flow = () if adaptive else _flow(raw.get("flow"))
+    infant_before, bisq_before = _stage_thresholds(stages) if adaptive else _thresholds(flow)
     gates = raw.get("gates")
     if not isinstance(gates, dict):
         raise KidsArtifactError("gates must be an object")
@@ -150,6 +313,18 @@ def parse(raw: dict[str, Any], *, sha256: str) -> KidsArtifact:
     for route in route_order:
         if route not in _ROUTE_GROUPS or route not in groups:
             raise KidsArtifactError(f"unknown route {route}")
+    priority_order = tuple(raw["priority_order"]) if adaptive else tuple(priority)
+    if adaptive and (
+        priority_order != ("U0", "U1", "U2", "U3", "U4")
+        or set(priority) != set(priority_order[:-1])
+        or tuple(stage.id for stage in stages if stage.id in _ROUTE_GROUPS) != tuple(route_order)
+    ):
+        raise KidsArtifactError("invalid priority or route ordering")
+    diary = _object(raw.get("diary"), "diary")
+    target = diary.get("target_days", 15)
+    minimum = diary.get("min_provisional", 7)
+    if type(target) is not int or type(minimum) is not int or not 1 <= minimum <= target:
+        raise KidsArtifactError("invalid diary coverage bands")
 
     return KidsArtifact(
         version=version,
@@ -162,7 +337,7 @@ def parse(raw: dict[str, Any], *, sha256: str) -> KidsArtifact:
         route_order=tuple(route_order),
         derived=derived,
         priority_rules=priority,
-        priority_order=tuple(priority.keys()),
+        priority_order=priority_order,
         messages={str(k): str(v) for k, v in messages.items()},
         gates=gates,
         hours=hours,
@@ -179,6 +354,10 @@ def parse(raw: dict[str, Any], *, sha256: str) -> KidsArtifact:
         infant_before=infant_before,
         bisq_before=bisq_before,
         normative_before=4,
+        stages=stages,
+        context_flags=context,
+        diary_target=target,
+        diary_minimum=minimum,
     )
 
 
@@ -186,7 +365,7 @@ def load(path: Path = ARTIFACT_FILE) -> KidsArtifact:
     """Read the protocol file and validate it."""
     try:
         text = path.read_text(encoding="utf-8")
-        raw = json.loads(text)
+        raw = json.loads(text, object_pairs_hook=_unique_object)
     except (OSError, json.JSONDecodeError) as exc:
         raise KidsArtifactError(f"{path.name} is not valid JSON: {exc}") from exc
     if not isinstance(raw, dict):
@@ -197,11 +376,33 @@ def load(path: Path = ARTIFACT_FILE) -> KidsArtifact:
 
 @lru_cache(maxsize=1)
 def kids_artifact() -> KidsArtifact:
-    """The protocol shipped with the service."""
+    """The historical protocol, retained for pinned sessions."""
     return load()
 
 
-def _questions(raw: Any) -> dict[str, Question]:
+@lru_cache(maxsize=2)
+def kids_v06_artifact(*, archived: bool = False) -> KidsArtifact:
+    from morpheo.kids.v06_ui import validate_v06_locales
+
+    path = V06_DRAFT_FILE if archived else V06_FILE
+    artifact = load(path)
+    version = V06_DRAFT_VERSION if archived else V06_VERSION
+    if artifact.version != version or artifact.production_enabled == archived:
+        raise KidsArtifactError(f"{path.name} has an unexpected version or approval state")
+    validate_v06_locales(artifact.questions)
+    return artifact
+
+
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise KidsArtifactError(f"duplicate artifact key {key}")
+        result[key] = value
+    return result
+
+
+def _questions(raw: Any, *, adaptive: bool = False) -> dict[str, Question]:
     if not isinstance(raw, dict) or not raw:
         raise KidsArtifactError("questions must be a non-empty object")
     parsed: dict[str, Question] = {}
@@ -219,7 +420,20 @@ def _questions(raw: Any) -> dict[str, Question]:
                 raise KidsArtifactError(f"{qid} variant {key} must be start-end")
             if not isinstance(text, str) or not text.strip():
                 raise KidsArtifactError(f"{qid} variant {key} needs text")
-        kind, minimum, maximum, options, unit = _type_of(str(body.get("type")), qid)
+        ranges = sorted(tuple(map(int, key.split("-"))) for key in variants)
+        if any(
+            start > end or (i and start <= ranges[i - 1][1])
+            for i, (start, end) in enumerate(ranges)
+        ):
+            raise KidsArtifactError(f"{qid} variants overlap or are inverted")
+        ui = QuestionUi.model_validate(body.get("ui")) if adaptive else None
+        clinical_type = str(body.get("type"))
+        kind, minimum, maximum, options, unit = _type_of(clinical_type, qid)
+        if ui:
+            _validate_ui_type(qid, kind, options, ui)
+            minimum, maximum, unit = ui.min, ui.max, ui.unit
+            if kind == "enum":
+                options = tuple(str(option.value) for option in ui.options)
         parsed[qid] = Question(
             id=qid,
             kind=kind,
@@ -230,6 +444,7 @@ def _questions(raw: Any) -> dict[str, Question]:
             maximum=maximum,
             options=options,
             unit=unit,
+            ui=ui,
         )
     return parsed
 
@@ -247,6 +462,12 @@ def _type_of(
         return "min", 0, 1440, (), "min"
     if raw == "number":
         return "number", 0, None, (), None
+    if raw == "multi_select":
+        return "multi_select", None, None, (), None
+    if raw == "object":
+        return "object", None, None, (), None
+    if raw == "single_select":
+        return "enum", None, None, (), None
     if raw.startswith("int:"):
         parts = raw.split(":")
         if len(parts) != 3:
@@ -276,6 +497,64 @@ def _groups(raw: Any, questions: dict[str, Question]) -> dict[str, tuple[str, ..
     return groups
 
 
+def _validate_ui_type(qid: str, kind: AnswerKind, options: tuple[str, ...], ui: QuestionUi) -> None:
+    expected: dict[Component, AnswerKind] = {
+        "age_years_months": "int",
+        "integer": "int",
+        "number": "number",
+        "duration": "min",
+        "time": "clock",
+        "textarea": "text",
+        "multi_select": "multi_select",
+        "field_group": "object",
+        "single_select": "bool" if kind == "bool" else "enum",
+    }
+    if expected[ui.component] != kind:
+        raise KidsArtifactError(f"{qid} component and answer type differ")
+    values = {option.value for option in ui.options}
+    if kind == "bool" and values != {False, True}:
+        raise KidsArtifactError(f"{qid} must define its boolean options")
+    if kind in {"enum", "multi_select"} and any(not isinstance(value, str) for value in values):
+        raise KidsArtifactError(f"{qid} needs string options")
+    if options and values != set(options):
+        raise KidsArtifactError(f"{qid} option values and answer type differ")
+    if ui.options_from and (qid != "goal" or ui.max_selected is None):
+        raise KidsArtifactError("dynamic goal options require a selection limit")
+
+
+def _stages(raw: Any, groups: dict[str, tuple[str, ...]], names: set[str]) -> tuple[Stage, ...]:
+    if not isinstance(raw, list):
+        raise KidsArtifactError("stages must be an array")
+    stages: list[Stage] = []
+    for item in raw:
+        if not isinstance(item, dict) or set(item) != {"id", "when"} or item["id"] not in groups:
+            raise KidsArtifactError("invalid stage")
+        _walk(item["when"], names, where=item["id"])
+        stages.append(Stage(item["id"], item["when"]))
+    if len(stages) != len(groups) or {stage.id for stage in stages} != set(groups):
+        raise KidsArtifactError("each group must have one stage")
+    if stages[0].id != "ENTRY" or stages[-1].id != "END":
+        raise KidsArtifactError("stages must start at ENTRY and finish at END")
+    return tuple(stages)
+
+
+def _stage_thresholds(stages: tuple[Stage, ...]) -> tuple[int, int]:
+    gates = {stage.id: stage.when for stage in stages}
+    infant, bisq, bears = (gates[k] for k in ("L", "BISQ", "BEARS"))
+    if (
+        not isinstance(infant, list)
+        or infant[:2] != ["lt", "age"]
+        or not isinstance(bisq, list)
+        or bisq[:2] != ["lt", "age"]
+        or type(infant[2]) is not int
+        or type(bisq[2]) is not int
+        or not 0 < infant[2] < bisq[2]
+        or bears != ["ge", "age", bisq[2]]
+    ):
+        raise KidsArtifactError("invalid age gates")
+    return infant[2], bisq[2]
+
+
 def _invert(groups: dict[str, tuple[str, ...]]) -> dict[str, tuple[str, ...]]:
     found: dict[str, list[str]] = {}
     for name, ids in groups.items():
@@ -285,6 +564,8 @@ def _invert(groups: dict[str, tuple[str, ...]]) -> dict[str, tuple[str, ...]]:
 
 
 def _walk(node: Any, names: set[str], *, where: str) -> None:
+    if type(node) is bool:
+        return
     if isinstance(node, str):
         if node not in names:
             raise KidsArtifactError(f"{where} references unknown {node}")
@@ -298,15 +579,22 @@ def _walk(node: Any, names: set[str], *, where: str) -> None:
         if len(node) != 3:
             raise KidsArtifactError(f"{where} {op} needs 2 operands")
         _walk(node[1], names, where=where)
-        if isinstance(node[2], (list, dict)):
+        if type(node[2]) not in {str, int, float, bool}:
             raise KidsArtifactError(f"{where} {op} literal must be a scalar")
+        if op != "eq" and type(node[2]) not in {int, float}:
+            raise KidsArtifactError(f"{where} {op} literal must be numeric")
         return
     if op == "scope":
-        if len(node) != 4 or not isinstance(node[1], int) or not isinstance(node[2], int):
+        if (
+            len(node) != 4
+            or type(node[1]) is not int
+            or type(node[2]) is not int
+            or node[1] > node[2]
+        ):
             raise KidsArtifactError(f"{where} scope needs start, end, expression")
         _walk(node[3], names, where=where)
         return
-    if op == "outside_age":
+    if op in {"outside_age", "below_age"}:
         if node[1:] != ["age", "total"]:
             raise KidsArtifactError(f"{where} outside_age must compare age and total")
         return
@@ -363,7 +651,8 @@ def _deps(node: Any, derived: dict[str, Any], into: set[str]) -> None:
             into.add(node)
         return
     if isinstance(node, list):
-        for child in node[1:]:
+        children = node[1:2] if node[0] in {"eq", "ge", "gt", "lt"} else node[1:]
+        for child in children:
             _deps(child, derived, into)
 
 

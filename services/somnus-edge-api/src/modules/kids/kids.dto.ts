@@ -1,7 +1,10 @@
 import {
   KidsAnswerRequestSchema,
   KidsCreateRequestSchema,
+  KidsDiaryEntrySchema,
+  KidsDiaryStateSchema,
   KidsRewindRequestSchema,
+  KidsStateSchema,
 } from "@somnus/api-contracts";
 import { createZodDto } from "nestjs-zod";
 
@@ -9,3 +12,6 @@ import { createZodDto } from "nestjs-zod";
 export class KidsCreateDto extends createZodDto(KidsCreateRequestSchema) {}
 export class KidsAnswerDto extends createZodDto(KidsAnswerRequestSchema) {}
 export class KidsRewindDto extends createZodDto(KidsRewindRequestSchema) {}
+export class KidsStateDto extends createZodDto(KidsStateSchema) {}
+export class KidsDiaryEntryDto extends createZodDto(KidsDiaryEntrySchema) {}
+export class KidsDiaryStateDto extends createZodDto(KidsDiaryStateSchema) {}
