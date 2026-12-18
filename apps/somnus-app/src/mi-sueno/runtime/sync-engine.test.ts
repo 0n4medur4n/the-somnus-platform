@@ -591,19 +591,25 @@ describe("two tabs on one device (addition A)", () => {
     await twoTabsSendEverythingOnce();
   });
 
-  it("the tab that found the lock busy looks again later, with one timer", async () => {
-    const locks = new FakeLockManager();
-    const a = await tab({ locks });
-    const b = await tab({ locks });
-    await fill(a.vault, 1);
-    const hold = hangUntilAborted();
-    server.script.push(hold);
-    const runA = a.engine.start();
-    await until(() => server.syncCalls === 1);
-    await b.engine.start();
-    expect(b.engine.state).toEqual({ phase: "waiting", delayMs: LOCK_RETRY_MS });
-    clock.advance(REQUEST_TIMEOUT_MS);
-    await runA;
-    expect(a.engine.state.phase).toBe("waiting");
-  });
+  it.each([
+    ["with Web Locks", () => new FakeLockManager()],
+    ["without Web Locks (lease)", () => undefined],
+  ])(
+    "%s: while one tab is sending, the other sends nothing and looks again later",
+    async (_label, makeLocks) => {
+      const locks = makeLocks();
+      const a = await tab(locks === undefined ? {} : { locks });
+      const b = await tab(locks === undefined ? {} : { locks });
+      await fill(a.vault, 5);
+      server.script.push(hangUntilAborted());
+      const runA = a.engine.start();
+      await until(() => server.syncCalls === 1);
+      await b.engine.start();
+      expect(server.syncCalls).toBe(1); // b did not send the same five items
+      expect(b.engine.state).toEqual({ phase: "waiting", delayMs: LOCK_RETRY_MS });
+      clock.advance(REQUEST_TIMEOUT_MS);
+      await runA;
+      expect(a.engine.state.phase).toBe("waiting");
+    },
+  );
 });
