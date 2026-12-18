@@ -45,7 +45,7 @@ export function KidsBanner() {
   );
 }
 
-/** Same parts as the adult interview. Safety is the protection part, at the close. */
+/** Entry safety belongs to the start. Later checks belong to protection. */
 function kidsPhase(
   step: KidsStep | null,
   stage: string | null,
@@ -53,6 +53,7 @@ function kidsPhase(
 ): FunnelPhase | "result" {
   if (!started) return "start";
   if (step === null) return "result";
+  if (stage === "ENTRY" && !step.key.startsWith("recheck:")) return "start";
   const id = step.questionId;
   if (id === "danger" || id === "today" || id === "safe") return "protection";
   if (
@@ -65,14 +66,14 @@ function kidsPhase(
     return "closing";
   }
   if (stage === "ACTION" || stage === "END") return "closing";
-  if (stage === "F0" || stage === "ENTRY" || stage === null) return "start";
+  if (stage === "F0" || stage === null) return "start";
   if (stage === "L" || stage === "BISQ" || stage === "BEARS") return "story";
   return "branches";
 }
 
 /**
- * The guardian's interview. Months and guardianship are collected here, then
- * every later question is the one morpheo serves.
+ * The guardian's interview. Months refine the age for children under three;
+ * after guardian confirmation, Morpheo serves the safety and sleep questions.
  */
 export function KidsInterview({
   years,
@@ -91,6 +92,11 @@ export function KidsInterview({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const needsMonths = years !== null && years < 3;
+  const extraMonths = needsMonths ? Number(months) : 0;
+  const hasAge =
+    years !== null &&
+    (!needsMonths ||
+      (months !== "" && Number.isInteger(extraMonths) && extraMonths >= 0 && extraMonths <= 11));
 
   const apply = useCallback((state: KidsState) => {
     setInterview(state);
@@ -122,16 +128,7 @@ export function KidsInterview({
   }, [apply, locale]);
 
   async function start() {
-    const extra = Number(months);
-    if (
-      years === null ||
-      (needsMonths && months === "") ||
-      !Number.isInteger(extra) ||
-      extra < 0 ||
-      extra > 11 ||
-      !guardian
-    )
-      return;
+    if (years === null || !hasAge || !guardian) return;
     setBusy(true);
     setError(null);
     try {
@@ -139,7 +136,7 @@ export function KidsInterview({
         await edge.startKids({
           consentGiven: true,
           guardianConfirmed: true,
-          ageMonths: years * 12 + extra,
+          ageMonths: years * 12 + extraMonths,
           locale,
         }),
       );
@@ -182,20 +179,38 @@ export function KidsInterview({
     }
   }
 
+  async function reviewSafety(key: "danger" | "today") {
+    if (!interview || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      apply(await edge.rewindKids(interview.sessionId, key, interview.revision, locale));
+    } catch (caught) {
+      setError(reasonOf(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function exit() {
     store(null);
     onExit();
   }
 
   const step = interview?.step ?? null;
+  const blockedQuestion = interview?.status === "blocked" ? interview.result?.blocked : null;
+  const safetyQuestion =
+    blockedQuestion === "danger" || blockedQuestion === "today" ? blockedQuestion : null;
   return (
     <div className="flex flex-col gap-6" data-population="kids">
       <KidsBanner />
       <FunnelProgress
         phase={
-          interview?.result
-            ? "result"
-            : kidsPhase(step, interview?.stage ?? null, interview !== null)
+          safetyQuestion
+            ? "start"
+            : interview?.result
+              ? "result"
+              : kidsPhase(step, interview?.stage ?? null, interview !== null)
         }
         answered={interview ? Math.max(0, interview.revision - 2) : 0}
       />
@@ -209,34 +224,32 @@ export function KidsInterview({
       {booting ? <p role="status">{t("kids.actions.continue")}</p> : null}
       {!booting && !interview ? (
         <section className="kids-card somnus-fade-in flex flex-col gap-5 rounded-2xl bg-somnus-surface/40 p-5 sm:p-7">
-          <h2 className="text-xl font-semibold">{t("kids.monthsTitle")}</h2>
-          <p className="text-somnus-subtle">{t("kids.monthsHint", { years: years ?? 0 })}</p>
-          {!needsMonths ? (
-            <p className="text-somnus-subtle">{t("kids.controls.monthsOptional")}</p>
+          <h2 className="text-xl font-semibold">{t("kids.guardianTitle")}</h2>
+          {needsMonths ? (
+            <>
+              <p className="text-somnus-subtle">{t("kids.monthsHint", { years })}</p>
+              <label className="flex flex-col gap-1">
+                <span className="font-medium">{t("kids.monthsTitle")}</span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={11}
+                  required
+                  value={months}
+                  onChange={(event) => setMonths(event.target.value)}
+                  className="w-32 rounded-lg border border-somnus-muted/40 bg-somnus-surface px-3 py-2.5 text-lg"
+                />
+              </label>
+            </>
           ) : null}
-          <label className="flex flex-col gap-1">
-            <span className="font-medium">{t("kids.monthsTitle")}</span>
-            <input
-              type="number"
-              inputMode="numeric"
-              min={0}
-              max={11}
-              required={needsMonths}
-              value={months}
-              onChange={(event) => setMonths(event.target.value)}
-              className="w-32 rounded-lg border border-somnus-muted/40 bg-somnus-surface px-3 py-2.5 text-lg"
-            />
-          </label>
           <ChoiceCard
             type="checkbox"
             checked={guardian}
             onChange={(event) => setGuardian(event.target.checked)}
             label={t("kids.guardian")}
           />
-          <Button
-            onClick={() => void start()}
-            disabled={busy || !guardian || (needsMonths && months === "")}
-          >
+          <Button onClick={() => void start()} disabled={busy || !guardian || !hasAge}>
             {t("kids.actions.continue")}
           </Button>
         </section>
@@ -265,7 +278,12 @@ export function KidsInterview({
           </div>
         </>
       ) : interview?.result ? (
-        <KidsResult state={interview} onExit={exit} />
+        <KidsResult
+          state={interview}
+          busy={busy}
+          onReviewSafety={safetyQuestion ? () => void reviewSafety(safetyQuestion) : null}
+          onExit={exit}
+        />
       ) : null}
     </div>
   );
@@ -543,7 +561,17 @@ function StepAnswer({
   );
 }
 
-function KidsResult({ state, onExit }: { state: KidsState; onExit: () => void }) {
+function KidsResult({
+  state,
+  busy,
+  onReviewSafety,
+  onExit,
+}: {
+  state: KidsState;
+  busy: boolean;
+  onReviewSafety: (() => void) | null;
+  onExit: () => void;
+}) {
   const { t } = useTranslation();
   const [diary, setDiary] = useState(false);
   const result = state.result;
@@ -554,7 +582,9 @@ function KidsResult({ state, onExit }: { state: KidsState; onExit: () => void })
       <p className="text-xs font-semibold uppercase tracking-wide text-[#5eead4]">
         {t("kids.badge")}
       </p>
-      <h2 className="text-xl font-semibold">{t("kids.resultTitle")}</h2>
+      <h2 className="text-xl font-semibold">
+        {t(onReviewSafety ? "kids.safetyUnclear" : "kids.resultTitle")}
+      </h2>
       {result.messages.map((line) => (
         <p key={line}>{line}</p>
       ))}
@@ -569,8 +599,13 @@ function KidsResult({ state, onExit }: { state: KidsState; onExit: () => void })
           <Button onClick={() => setDiary(true)}>{t("kids.diary.title")}</Button>
         </div>
       ) : null}
-      <div>
-        <Button variant="secondary" onClick={onExit}>
+      <div className="flex flex-wrap gap-3">
+        {onReviewSafety ? (
+          <Button disabled={busy} onClick={onReviewSafety}>
+            {t("kids.reviewSafety")}
+          </Button>
+        ) : null}
+        <Button variant="secondary" disabled={busy} onClick={onExit}>
           {t("kids.actions.restart")}
         </Button>
       </div>

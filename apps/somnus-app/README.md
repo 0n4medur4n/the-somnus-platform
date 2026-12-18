@@ -60,7 +60,8 @@ in the browser. Defaults exist only in development builds. See
 
 For the Kids v0.6 browser tests, run the local stack with
 `KIDS_V06_ENABLED=true` and filter Playwright to `Kids v0.6`. The tests walk
-two synthetic interviews via edge and Morpheo and capture the answer choices.
+synthetic interviews via edge and Morpheo. They also sign in as a caregiver,
+resume a safety pause, review its answer and complete the assessment.
 
 ## Real Firebase Hosting builds
 
