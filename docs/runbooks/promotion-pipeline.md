@@ -10,7 +10,12 @@ skips every later job. Do not set that variable until the Terraform in
 
 Dispatch inputs are read from the step environment and checked in the
 shell before they are used. `image_tag`, when set, must be 7 to 40 hex
-characters. The service name must be one of the five services.
+characters. The service name must be one of the six services:
+`somnus-edge-api`, `somnus-identity-service`, `somnus-worker`,
+`morpheo-service`, `somnus-report-service`, `somnus-wellness-service`.
+A dispatch for `somnus-wellness-service` is refused by Google Cloud until
+its Terraform (service, runtime account and the deploy account's grants)
+is applied: the deploy account cannot create a service.
 
 ## Already in the dev project
 

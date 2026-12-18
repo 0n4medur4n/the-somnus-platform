@@ -1,6 +1,8 @@
 # Runbook: deploy to dev
 
-The five Cloud Run services are created and configured in
+The six Cloud Run services (`somnus-edge-api`, `somnus-identity-service`,
+`somnus-worker`, `morpheo-service`, `somnus-report-service`,
+`somnus-wellness-service`) are created and configured in
 `infrastructure/terraform/environments/dev`. Environment variables, secrets,
 scaling and IAM change only through Terraform. The container image is the
 exception: `modules/cloud-run-service` ignores

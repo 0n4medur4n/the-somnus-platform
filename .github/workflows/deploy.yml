@@ -21,6 +21,7 @@ on:
           - somnus-worker
           - morpheo-service
           - somnus-report-service
+          - somnus-wellness-service
       environment:
         description: Environment that receives the revision. Only dev exists.
         required: true
@@ -82,7 +83,7 @@ jobs:
               exit 1
             fi
             case "$INPUT_SERVICE" in
-              somnus-edge-api|somnus-identity-service|somnus-worker|morpheo-service|somnus-report-service) ;;
+              somnus-edge-api|somnus-identity-service|somnus-worker|morpheo-service|somnus-report-service|somnus-wellness-service) ;;
               *) echo "unknown service"; exit 1 ;;
             esac
             if [ -n "$INPUT_IMAGE_TAG" ] && ! printf '%s' "$INPUT_IMAGE_TAG" | grep -Eq '^[0-9a-fA-F]{7,40}$'; then
@@ -121,8 +122,8 @@ jobs:
           { $shared_ts || touched '^services/somnus-worker/'; }           && services+=("somnus-worker")
           { $shared_py || touched '^services/morpheo-service/'; }         && services+=("morpheo-service")
           { $shared_py || touched '^services/somnus-report-service/'; }   && services+=("somnus-report-service")
-          # Built and pushed on merge only. Not in the manual dispatch list yet: no
-          # Cloud Run service exists for it until its Terraform is applied (ADR 0034).
+          # ADR 0034. Its Cloud Run service and the deploy account's grants on it
+          # come from Terraform; until they are applied a dispatch for it is refused.
           { $shared_ts || touched '^services/somnus-wellness-service/'; } && services+=("somnus-wellness-service")
 
           marketing=false; { $shared_ts || touched '^apps/somnus-marketing/'; } && marketing=true
