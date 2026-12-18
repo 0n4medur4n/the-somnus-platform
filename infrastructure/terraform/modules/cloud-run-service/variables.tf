@@ -138,6 +138,57 @@ variable "startup_probe_path" {
   default     = null
 }
 
+# Timing of the HTTP startup probe; used only when startup_probe_path is set.
+# The defaults are the probe every service had before these variables existed
+# (about 9 s: 3 failures, 3 s apart, 2 s timeout, no initial delay), so a caller
+# that does not set them plans with no change. Cloud Run caps a startup probe
+# at 240 s (period * failure_threshold).
+variable "startup_probe_period_seconds" {
+  description = "Seconds between startup probe attempts (1 to 240)."
+  type        = number
+  nullable    = false
+  default     = 3
+
+  validation {
+    condition     = var.startup_probe_period_seconds >= 1 && var.startup_probe_period_seconds <= 240 && floor(var.startup_probe_period_seconds) == var.startup_probe_period_seconds
+    error_message = "startup_probe_period_seconds must be a whole number from 1 to 240."
+  }
+}
+
+variable "startup_probe_failure_threshold" {
+  description = "Consecutive failed startup probe attempts before the instance is stopped (at least 1)."
+  type        = number
+  nullable    = false
+  default     = 3
+
+  validation {
+    condition     = var.startup_probe_failure_threshold >= 1 && floor(var.startup_probe_failure_threshold) == var.startup_probe_failure_threshold
+    error_message = "startup_probe_failure_threshold must be a whole number of at least 1."
+  }
+
+  validation {
+    condition     = var.startup_probe_period_seconds * var.startup_probe_failure_threshold <= 240
+    error_message = "startup_probe_period_seconds * startup_probe_failure_threshold must not exceed 240 (Cloud Run's startup probe limit)."
+  }
+}
+
+variable "startup_probe_timeout_seconds" {
+  description = "Seconds one startup probe attempt may take (1 to 240, and not more than the period)."
+  type        = number
+  nullable    = false
+  default     = 2
+
+  validation {
+    condition     = var.startup_probe_timeout_seconds >= 1 && var.startup_probe_timeout_seconds <= 240 && floor(var.startup_probe_timeout_seconds) == var.startup_probe_timeout_seconds
+    error_message = "startup_probe_timeout_seconds must be a whole number from 1 to 240."
+  }
+
+  validation {
+    condition     = var.startup_probe_timeout_seconds <= var.startup_probe_period_seconds
+    error_message = "startup_probe_timeout_seconds must not exceed startup_probe_period_seconds."
+  }
+}
+
 variable "labels" {
   type    = map(string)
   default = {}
