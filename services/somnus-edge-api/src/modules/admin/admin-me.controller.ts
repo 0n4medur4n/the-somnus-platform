@@ -40,6 +40,6 @@ export class AdminMeController {
   ): Promise<AdminMeResponse> {
     const id = correlationOf(correlationId);
     // The guard already resolved and approved the actor; it is on the session.
-    return this.admin.me(session?.somnusUserId ?? "", id);
+    return this.admin.me(session?.somnusUserId ?? "", id, session?.passkeyCredentialId);
   }
 }
