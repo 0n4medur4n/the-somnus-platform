@@ -8,6 +8,7 @@ from pydantic import Field, model_validator
 
 from morpheo.kids.artifact import Component
 from morpheo.schemas.base import ContractModel
+from morpheo.schemas.funnel import FunnelSex
 
 KidsLocale = Literal["es", "en", "ca", "fr"]
 KidsAbsence = Literal["unknown", "not_observed", "declined"]
@@ -150,6 +151,7 @@ class KidsStateDTO(ContractModel):
 class KidsCreateRequestDTO(ContractModel):
     consent_given: bool
     age_months: int = Field(ge=0, le=1800)
+    child_sex: FunnelSex | Literal["unknown", "declined"] | None = None
     guardian_confirmed: bool
     locale: KidsLocale = "es"
 

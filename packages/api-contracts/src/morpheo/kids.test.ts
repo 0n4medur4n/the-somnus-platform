@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { KidsAnswerRequestSchema, KidsDiaryEntrySchema } from "./kids.js";
+import { KidsAnswerRequestSchema, KidsCreateRequestSchema, KidsDiaryEntrySchema } from "./kids.js";
 
 describe("Kids v0.6 transport", () => {
   const answer = { key: "episode", revision: 3 };
+  it("accepts a child sex answer or an explicit absence alongside older create requests", () => {
+    const entry = { ageMonths: 84, consentGiven: true, guardianConfirmed: true, locale: "es" };
+    for (const childSex of [undefined, "mujer", "hombre", "unknown", "declined"]) {
+      expect(KidsCreateRequestSchema.safeParse({ ...entry, childSex }).success).toBe(true);
+    }
+    expect(KidsCreateRequestSchema.safeParse({ ...entry, childSex: "not_observed" }).success).toBe(
+      false,
+    );
+  });
   it("accepts a known field alongside an explicit unobserved one", () => {
     expect(
       KidsAnswerRequestSchema.safeParse({

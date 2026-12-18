@@ -460,6 +460,42 @@ def test_public_kids_uses_morpheo_ai_for_free_text_and_report(engine: Engine) ->
         assert len(provider.requests) == 2
 
 
+@pytest.mark.parametrize(
+    ("child_sex", "status", "value"),
+    [
+        ("mujer", "known", "mujer"),
+        ("hombre", "known", "hombre"),
+        ("unknown", "unknown", None),
+        ("declined", "declined", None),
+    ],
+)
+def test_child_sex_is_stored_in_the_kids_evaluation(
+    client: TestClient, engine: Engine, child_sex: str, status: str, value: str | None
+) -> None:
+    response = client.post(
+        URL,
+        headers=HEADERS,
+        json={
+            "ageMonths": 84,
+            "guardianConfirmed": True,
+            "consentGiven": True,
+            "childSex": child_sex,
+        },
+    )
+    assert response.status_code == 200
+    state = response.json()
+    assert state["step"]["key"] == "danger"
+    assert state["revision"] == 2
+    with Session(engine) as db:
+        answer = db.scalar(
+            select(KidsAnswer).where(
+                KidsAnswer.session_id == state["sessionId"], KidsAnswer.question_id == "sex"
+            )
+        )
+    assert answer is not None and answer.status == status
+    assert (json.loads(answer.value_json) if answer.value_json is not None else None) == value
+
+
 def test_public_configuration_serves_the_approved_protocol(engine: Engine) -> None:
     with _client(enabled=None, env="production") as public:
         state = _start(public)
