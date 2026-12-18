@@ -1,14 +1,19 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import ca from "../../src/i18n/locales/ca.json" with { type: "json" };
 import es from "../../src/i18n/locales/es.json" with { type: "json" };
+import { fillAboutYou } from "./support/about.js";
 import { expect, test } from "./support/console.js";
+import { escapeRe, getSignInLink, uniqueEmail } from "./support/emulator.js";
 
 test.skip(process.env["KIDS_V06_ENABLED"] !== "true", "requires the local Kids v0.6 service");
 test.use({ timezoneId: "UTC" });
 
 async function start(page: Page, locale: "es" | "ca" = "es") {
-  const messages = locale === "es" ? es : ca;
   await page.goto(`/assessment?lng=${locale}`);
+  return startFromConsent(page, locale === "es" ? es : ca);
+}
+
+async function startFromConsent(page: Page, messages: typeof es | typeof ca) {
   await page.getByLabel(messages.assessment.consent.label, { exact: true }).check();
   await page.getByRole("button", { name: messages.funnel.actions.start, exact: true }).click();
   const age = page.locator('section[data-step-key="AGE"]');
@@ -16,12 +21,72 @@ async function start(page: Page, locale: "es" | "ca" = "es") {
   await age.getByRole("button", { name: messages.funnel.actions.continue, exact: true }).click();
   const kids = page.locator('[data-population="kids"]');
   await kids.getByLabel(messages.kids.guardian, { exact: true }).check();
-  await kids.getByLabel(messages.kids.monthsTitle, { exact: true }).fill("0");
+  await expect(kids.getByLabel(messages.kids.monthsTitle, { exact: true })).toHaveCount(0);
   await kids.getByRole("button", { name: messages.kids.actions.continue, exact: true }).click();
   return kids;
 }
 
-for (const caseType of ["conciliación", "respiración"]) {
+async function runToResult(page: Page, kids: Locator, caseType: "conciliación" | "respiración") {
+  const seen: string[] = [];
+  for (let count = 0; count < 48; count += 1) {
+    if (await kids.getByRole("heading", { name: es.kids.resultTitle }).isVisible()) break;
+    const step = kids.locator("section[data-step-key]");
+    await expect(step).toBeVisible();
+    const key = await step.getAttribute("data-step-key");
+    if (!key) throw new Error("Missing Kids step");
+    expect(seen).not.toContain(key);
+    seen.push(key);
+    expect(key).not.toMatch(/^(preterm|concern|difficulty|development)$/);
+
+    const click = (name: string) => step.getByRole("button", { name, exact: true }).click();
+    const next = () => click(es.kids.actions.continue);
+    const response = page.waitForResponse(
+      (response) =>
+        response.url().includes("/v1/kids/sessions/") && response.url().includes("/answers"),
+    );
+    if (key === "respondent") await click("Madre");
+    else if (key === "story") await click("No tengo una preocupación concreta");
+    else if (key === "diary") {
+      await expect(step.getByRole("button")).toHaveText([
+        "Sí, quiero registrar el sueño",
+        "No, por ahora",
+        "Prefiero no responder",
+      ]);
+      if (caseType === "respiración") {
+        await expect(kids.getByRole("status")).toContainText("No esperes al diario.");
+      }
+      await page.screenshot({
+        path: test.info().outputPath("oferta-diario.png"),
+        fullPage: true,
+      });
+      await click(caseType === "respiración" ? "Sí, quiero registrar el sueño" : "No, por ahora");
+    } else if (key === "summary") await next();
+    else if (key === "confirm") await click("Sí, es correcto");
+    else if (key === "goal") await click("Prefiero no responder");
+    else if (["night", "nap", "latency"].includes(key)) {
+      await expect(step.getByLabel("Horas")).toHaveValue("");
+      await expect(step.getByLabel("Minutos")).toHaveValue("");
+      await step.getByLabel("Horas").fill(key === "night" ? "10" : "0");
+      await step.getByLabel("Minutos").fill(key === "latency" ? "30" : "0");
+      await next();
+    } else if (key === "frequency" || key === "days") {
+      await step.getByRole("spinbutton").fill("5");
+      await next();
+    } else {
+      const positive =
+        caseType === "conciliación"
+          ? ["bed", "impact", "opportunity", "months"]
+          : ["snore", "pauses", "recurrent"];
+      await click(positive.includes(key) ? "Sí" : "No");
+    }
+    const answered = await response;
+    expect(answered.ok()).toBe(true);
+    await expect(kids.locator(`section[data-step-key="${key}"]`)).toHaveCount(0);
+  }
+  return seen;
+}
+
+for (const caseType of ["conciliación", "respiración"] as const) {
   test(`@v2 Kids v0.6: siete años, ${caseType}`, async ({ page }) => {
     const kids = await start(page);
     const danger = kids.locator('section[data-step-key="danger"]');
@@ -38,62 +103,7 @@ for (const caseType of ["conciliación", "respiración"]) {
       fullPage: true,
     });
 
-    const seen: string[] = [];
-    for (let count = 0; count < 48; count += 1) {
-      if (await kids.getByRole("heading", { name: es.kids.resultTitle }).isVisible()) break;
-      const step = kids.locator("section[data-step-key]");
-      await expect(step).toBeVisible();
-      const key = await step.getAttribute("data-step-key");
-      if (!key) throw new Error("Missing Kids step");
-      expect(seen).not.toContain(key);
-      seen.push(key);
-      expect(key).not.toMatch(/^(preterm|concern|difficulty|development)$/);
-
-      const click = (name: string) => step.getByRole("button", { name, exact: true }).click();
-      const next = () => click(es.kids.actions.continue);
-      const response = page.waitForResponse(
-        (response) =>
-          response.url().includes("/v1/kids/sessions/") && response.url().includes("/answers"),
-      );
-      if (key === "respondent") await click("Madre");
-      else if (key === "story") await click("No tengo una preocupación concreta");
-      else if (key === "diary") {
-        await expect(step.getByRole("button")).toHaveText([
-          "Sí, quiero registrar el sueño",
-          "No, por ahora",
-          "Prefiero no responder",
-        ]);
-        if (caseType === "respiración") {
-          await expect(kids.getByRole("status")).toContainText("No esperes al diario.");
-        }
-        await page.screenshot({
-          path: test.info().outputPath("oferta-diario.png"),
-          fullPage: true,
-        });
-        await click(caseType === "respiración" ? "Sí, quiero registrar el sueño" : "No, por ahora");
-      } else if (key === "summary") await next();
-      else if (key === "confirm") await click("Sí, es correcto");
-      else if (key === "goal") await click("Prefiero no responder");
-      else if (["night", "nap", "latency"].includes(key)) {
-        await expect(step.getByLabel("Horas")).toHaveValue("");
-        await expect(step.getByLabel("Minutos")).toHaveValue("");
-        await step.getByLabel("Horas").fill(key === "night" ? "10" : "0");
-        await step.getByLabel("Minutos").fill(key === "latency" ? "30" : "0");
-        await next();
-      } else if (key === "frequency" || key === "days") {
-        await step.getByRole("spinbutton").fill("5");
-        await next();
-      } else {
-        const positive =
-          caseType === "conciliación"
-            ? ["bed", "impact", "opportunity", "months"]
-            : ["snore", "pauses", "recurrent"];
-        await click(positive.includes(key) ? "Sí" : "No");
-      }
-      const answered = await response;
-      expect(answered.ok()).toBe(true);
-      await expect(kids.locator(`section[data-step-key="${key}"]`)).toHaveCount(0);
-    }
+    const seen = await runToResult(page, kids, caseType);
 
     await expect(kids.getByRole("heading", { name: es.kids.resultTitle })).toBeVisible();
     await expect(kids.getByText(es.kids.pendingReview)).toHaveCount(0);
@@ -140,4 +150,55 @@ test("@v2 Kids v0.6: només els estats admesos en català", async ({ page }) => 
     "No ho sé",
     "Prefereixo no respondre",
   ]);
+});
+
+test("@v2 Kids v0.6: con sesión iniciada, la seguridad va primero y se puede aclarar", async ({
+  page,
+}) => {
+  const email = uniqueEmail("kids-guardian");
+  await page.goto("/login?lng=es");
+  await page.getByLabel(es.login.emailLabel, { exact: true }).fill(email);
+  await page.getByRole("button", { name: es.login.sendLink }).click();
+  await expect(page.getByRole("status")).toContainText(email);
+  await page.goto(await getSignInLink(email));
+  await page.getByLabel(es.register.firstName, { exact: true }).fill("Ada");
+  await page.getByLabel(es.register.lastName, { exact: true }).fill("Lovelace");
+  await page.getByRole("button", { name: es.register.next }).click();
+  await fillAboutYou(page, es);
+  await page.getByRole("radio", { name: new RegExp(escapeRe(es.register.roleAdult)) }).check();
+  await page.getByRole("button", { name: es.register.next }).click();
+  await page.getByLabel(es.register.ageLabel, { exact: true }).fill("34");
+  await page.getByLabel(es.register.consentTerms, { exact: true }).check();
+  await page.getByLabel(es.register.consentPrivacy, { exact: true }).check();
+  await page.getByRole("button", { name: es.register.submit }).click();
+  await page.waitForURL("**/assessment");
+  await page.goto("/assessment?lng=es");
+  await expect(page.getByRole("button", { name: es.common.signOut })).toBeVisible();
+
+  const kids = await startFromConsent(page, es);
+  const activeStage = kids.locator('[aria-current="step"]');
+  const danger = kids.locator('section[data-step-key="danger"]');
+  const today = kids.locator('section[data-step-key="today"]');
+  const result = kids.getByRole("heading", { name: es.kids.resultTitle, exact: true });
+  const safetyPause = kids.getByRole("heading", { name: es.kids.safetyUnclear });
+  const review = kids.getByRole("button", { name: es.kids.reviewSafety });
+  await expect(danger).toBeVisible();
+  await expect(activeStage).toHaveText(es.funnel.progress.parts.start);
+  await danger.getByRole("button", { name: es.kids.actions.unknown, exact: true }).click();
+  await expect(safetyPause).toBeVisible();
+  await expect(result).toHaveCount(0);
+  await expect(activeStage).toHaveText(es.funnel.progress.parts.start);
+
+  await page.reload();
+  await expect(safetyPause).toBeVisible();
+  await review.click();
+  await expect(danger).toBeVisible();
+  await danger.getByRole("button", { name: es.kids.actions.no, exact: true }).click();
+  await expect(today).toBeVisible();
+  await today.getByRole("button", { name: es.kids.actions.no, exact: true }).click();
+  await expect(kids.locator('section[data-step-key="respondent"]')).toBeVisible();
+  await expect(result).toHaveCount(0);
+  const seen = await runToResult(page, kids, "conciliación");
+  expect(seen).toEqual(expect.arrayContaining(["bed", "days", "diary"]));
+  await expect(result).toBeVisible();
 });
