@@ -78,9 +78,9 @@ resource "google_cloud_run_v2_service" "this" {
             port = var.port
           }
           initial_delay_seconds = 0
-          period_seconds        = 3
-          failure_threshold     = 3
-          timeout_seconds       = 2
+          period_seconds        = var.startup_probe_period_seconds
+          failure_threshold     = var.startup_probe_failure_threshold
+          timeout_seconds       = var.startup_probe_timeout_seconds
         }
       }
     }

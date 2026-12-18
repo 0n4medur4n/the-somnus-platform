@@ -97,6 +97,14 @@ module "run_wellness" {
   # Liveness only. /health/ready pings the database: as a startup probe it would
   # tie every cold start to TiDB (owner ruling on PR 3, 2026-12-15).
   startup_probe_path = "/health/live"
+  # A 60 s budget: 12 attempts, 5 s apart, 3 s each, no initial delay. This is
+  # the first HTTP startup probe in the project (the other five services keep
+  # Cloud Run's default TCP probe, up to 240 s). The module's old fixed probe
+  # gave about 9 s, and the first real image (revision 00002) failed it with no
+  # application log line: its real cold start is longer than that.
+  startup_probe_period_seconds    = 5
+  startup_probe_failure_threshold = 12
+  startup_probe_timeout_seconds   = 3
   env_vars = {
     LOG_LEVEL  = "info"
     LOG_FORMAT = "json"
