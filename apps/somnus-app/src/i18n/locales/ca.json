@@ -667,7 +667,11 @@
     "intro": "Preguntes per a la mare, el pare o el tutor. No parlem amb el menor. No és un diagnòstic.",
     "monthsTitle": "Mesos a més dels anys",
     "monthsHint": "{{years}} anys. Afegeix els mesos complerts, de 0 a 11.",
-    "guardianTitle": "Persona cuidadora",
+    "sex": {
+      "question": "Quin és el sexe de l’infant?",
+      "mujer": "Femení",
+      "hombre": "Masculí"
+    },
     "safetyUnclear": "Cal aclarir la resposta de seguretat",
     "reviewSafety": "Revisar la resposta de seguretat",
     "guardian": "Sóc el seu pare, la seva mare o un tutor adult i responc per ell o ella.",

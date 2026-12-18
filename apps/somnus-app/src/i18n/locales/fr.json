@@ -667,7 +667,11 @@
     "intro": "Questions pour le parent ou le tuteur. Nous ne parlons pas à l'enfant. Ce n'est pas un diagnostic.",
     "monthsTitle": "Mois en plus des années",
     "monthsHint": "{{years}} ans. Ajoutez les mois révolus, de 0 à 11.",
-    "guardianTitle": "Personne qui s’occupe de l’enfant",
+    "sex": {
+      "question": "Quel est le sexe de l’enfant ?",
+      "mujer": "Féminin",
+      "hombre": "Masculin"
+    },
     "safetyUnclear": "La réponse sur la sécurité reste à clarifier",
     "reviewSafety": "Revoir la réponse sur la sécurité",
     "guardian": "Je suis son parent ou son tuteur adulte et je réponds pour lui ou elle.",

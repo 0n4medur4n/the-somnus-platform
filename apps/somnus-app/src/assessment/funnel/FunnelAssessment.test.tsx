@@ -209,11 +209,15 @@ describe("FunnelAssessment", () => {
     expect(edgeMock.answerFunnel).not.toHaveBeenCalled();
     expect(await screen.findByRole("note")).toHaveTextContent(es("kids.badge"));
     await user.click(screen.getByRole("checkbox", { name: es("kids.guardian") }));
-    await user.click(screen.getByRole("button", { name: es("kids.actions.continue") }));
+    const next = screen.getByRole("button", { name: es("kids.actions.continue") });
+    expect(next).toBeDisabled();
+    await user.click(screen.getByRole("radio", { name: es("kids.sex.mujer") }));
+    await user.click(next);
     expect(edgeMock.startKids).toHaveBeenCalledWith({
       consentGiven: true,
       guardianConfirmed: true,
       ageMonths: 96,
+      childSex: "mujer",
       locale: "es",
     });
     expect(await screen.findByRole("heading", { name: "¿Peligro ahora?" })).toBeVisible();
