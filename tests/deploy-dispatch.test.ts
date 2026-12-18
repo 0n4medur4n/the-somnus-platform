@@ -47,6 +47,16 @@ const FIVE = [
 ];
 const SIX = [...FIVE, "somnus-wellness-service"];
 
+/**
+ * morpheo-service only: the start command deploy-environment.yml adds after
+ * --quiet (commit 9e02e00), one argument each, as gcloud receives them. No other
+ * service gets --command or --args.
+ */
+const MORPHEO_START = [
+  "--command=/bin/sh",
+  "--args=-c,/app/services/morpheo-service/.venv/bin/alembic upgrade head && exec /app/services/morpheo-service/.venv/bin/python -m morpheo.main",
+];
+
 /** The four calls a good deploy makes, in order. */
 function expectedCalls(service: string): string[][] {
   const image = IMAGES[service];
@@ -66,6 +76,7 @@ function expectedCalls(service: string): string[][] {
       "--no-traffic",
       "--format=value(status.latestCreatedRevisionName)",
       "--quiet",
+      ...(service === "morpheo-service" ? MORPHEO_START : []),
     ],
     ["run", "revisions", "describe", revision, ...where, "--format=json"],
     [
