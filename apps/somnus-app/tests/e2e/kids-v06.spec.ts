@@ -96,6 +96,7 @@ for (const caseType of ["conciliación", "respiración"]) {
     }
 
     await expect(kids.getByRole("heading", { name: es.kids.resultTitle })).toBeVisible();
+    await expect(kids.getByText(es.kids.pendingReview)).toHaveCount(0);
     expect(seen).toContain("diary");
     if (caseType === "respiración") {
       expect(seen).toContain("recurrent");

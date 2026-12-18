@@ -20,6 +20,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 CLINICAL_DIR = Path(__file__).resolve().parents[3] / "clinical"
 ARTIFACT_FILE = CLINICAL_DIR / "Morpheo_Kids_v04.json"
 V06_FILE = CLINICAL_DIR / "Morpheo_Kids_v06.json"
+V06_DRAFT_FILE = CLINICAL_DIR / "Morpheo_Kids_v06_draft.json"
+V06_VERSION = "0.6.0"
+V06_DRAFT_VERSION = "0.6.0-draft"
 PROMPTS_DIR = CLINICAL_DIR / "kids" / "prompts"
 
 AnswerKind = Literal[
@@ -377,11 +380,15 @@ def kids_artifact() -> KidsArtifact:
     return load()
 
 
-@lru_cache(maxsize=1)
-def kids_v06_artifact() -> KidsArtifact:
+@lru_cache(maxsize=2)
+def kids_v06_artifact(*, archived: bool = False) -> KidsArtifact:
     from morpheo.kids.v06_ui import validate_v06_locales
 
-    artifact = load(V06_FILE)
+    path = V06_DRAFT_FILE if archived else V06_FILE
+    artifact = load(path)
+    version = V06_DRAFT_VERSION if archived else V06_VERSION
+    if artifact.version != version or artifact.production_enabled == archived:
+        raise KidsArtifactError(f"{path.name} has an unexpected version or approval state")
     validate_v06_locales(artifact.questions)
     return artifact
 

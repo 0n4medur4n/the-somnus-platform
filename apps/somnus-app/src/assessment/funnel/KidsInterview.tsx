@@ -561,7 +561,9 @@ function KidsResult({ state, onExit }: { state: KidsState; onExit: () => void })
       {result.narrative ? <p>{result.narrative}</p> : null}
       {result.handoff === "adult" ? <p>{t("kids.errors.adult_handoff")}</p> : null}
       <p className="text-sm text-somnus-subtle">{result.limits}</p>
-      <p className="text-sm text-somnus-subtle">{t("kids.pendingReview")}</p>
+      {result.clinicalStatus === "pending_pediatric_review" ? (
+        <p className="text-sm text-somnus-subtle">{t("kids.pendingReview")}</p>
+      ) : null}
       {result.assessment && result.diaryStatus === "accepted" ? (
         <div>
           <Button onClick={() => setDiary(true)}>{t("kids.diary.title")}</Button>

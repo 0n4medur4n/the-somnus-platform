@@ -47,11 +47,10 @@ class Settings(BaseSettings):
     # (owner and clinical lead, 19/10/2026). FUNNEL_V2_ENABLED=false rolls the
     # app back to v1 with one config change.
     funnel_v2_enabled: bool = Field(default=True, alias="FUNNEL_V2_ENABLED")
-    # Morpheo Kids (protocol v0.4). On: an age under 18 at the first question
-    # uses this engine. The artifact stays a draft: every result says paediatric
-    # review is pending and the engine never emits a diagnosis.
+    # Kids v0.6 is the default for new production interviews. The override
+    # leaves pinned sessions on their original content.
     kids_funnel_enabled: bool = Field(default=True, alias="KIDS_FUNNEL_ENABLED")
-    kids_v06_enabled: bool = Field(default=False, alias="KIDS_V06_ENABLED")
+    kids_v06_enabled: bool | None = Field(default=None, alias="KIDS_V06_ENABLED")
     # The languages a v2 interview may be held in (owner decision 2026-11-21):
     # Catalan from the clinical lead's edition, English and French translated.
     # Production sets all four in Terraform; one config change takes a language
@@ -91,6 +90,12 @@ class Settings(BaseSettings):
     # stops the service at startup. Set only where real patients are served.
     patient_data_allowed: bool = Field(default=False, alias="PATIENT_DATA_ALLOWED")
 
+    @property
+    def use_kids_v06(self) -> bool:
+        if self.kids_v06_enabled is not None:
+            return self.kids_v06_enabled
+        return self.env == "production"
+
     @model_validator(mode="after")
     def _eu_only_for_patient_data(self) -> Settings:
         eu = "https://eu.api.openai.com/v1"
@@ -102,10 +107,6 @@ class Settings(BaseSettings):
             raise ValueError(f"PATIENT_DATA_ALLOWED=true needs OPENAI_BASE_URL={eu}")
         if self.ai_fixture_file and self.env not in ("development", "test"):
             raise ValueError("AI_FIXTURE_FILE is for local runs and tests only")
-        if self.kids_v06_enabled and (
-            self.patient_data_allowed or self.env not in ("development", "test")
-        ):
-            raise ValueError("KIDS_V06_ENABLED is for synthetic development and test sessions only")
         return self
 
 

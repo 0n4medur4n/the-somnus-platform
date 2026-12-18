@@ -20,7 +20,14 @@ from morpheo.ai.provider import Provider
 from morpheo.infrastructure.models import KidsSession
 from morpheo.kids.ai import extract_text, rephrase_lines
 from morpheo.kids.answers import parse_answer, parse_text
-from morpheo.kids.artifact import KidsArtifact, Question, kids_artifact, kids_v06_artifact
+from morpheo.kids.artifact import (
+    V06_DRAFT_VERSION,
+    V06_VERSION,
+    KidsArtifact,
+    Question,
+    kids_artifact,
+    kids_v06_artifact,
+)
 from morpheo.kids.diary_v06 import KidsDiaryError, parse_diary_day, review_diary
 from morpheo.kids.engine import Snapshot, evaluate
 from morpheo.kids.eval import SessionEval
@@ -79,6 +86,7 @@ class KidsService:
         v06_enabled: bool = False,
         artifact: KidsArtifact | None = None,
         provider: Provider | None = None,
+        synthetic: bool = False,
     ) -> None:
         self._repo = KidsRepository(session)
         self._enabled = enabled
@@ -87,6 +95,7 @@ class KidsService:
         )
         self._artifact = self._default_artifact
         self._provider = provider
+        self._synthetic = synthetic
 
     def create(self, owner_id: str | None, body: KidsCreateRequestDTO) -> KidsStateDTO:
         self._require_enabled()
@@ -367,10 +376,12 @@ class KidsService:
         self._repo.set_pending(row, {**pending, "recheck": ids})
 
     def _propose(self, row: KidsSession, source: str, text: str) -> None:
-        if self._provider is None:
+        adaptive = bool(self._artifact.stages)
+        if self._provider is None or (
+            adaptive and not self._synthetic and self._provider.region != "eu"
+        ):
             return
         answers = self._clinical(row)
-        adaptive = bool(self._artifact.stages)
         excluded = _V06_NOT_PROPOSED if adaptive else _NOT_PROPOSED
         kinds = {"bool", "enum", "int", "min", "number"} if adaptive else {"bool", "enum"}
         ev = SessionEval(self._artifact, answers, self._context(row))
@@ -804,7 +815,9 @@ class KidsService:
             confirmed=snapshot.confirmed,
             handoff="adult" if snapshot.handoff == "adult" else None,
             blocked=snapshot.blocked,
-            clinical_status="pending_pediatric_review",
+            clinical_status=(
+                "approved" if self._artifact.production_enabled else "pending_pediatric_review"
+            ),
             limits=ui_text("limits", locale),
             criterion_f="pending",
             etiology="undetermined",
@@ -920,8 +933,10 @@ class KidsService:
         if row is None or (row.owner_id is not None and row.owner_id != actor_id):
             return None
         candidates = [self._default_artifact, kids_artifact()]
-        if row.content_version == "0.6.0-draft":
+        if row.content_version == V06_VERSION:
             candidates.append(kids_v06_artifact())
+        elif row.content_version == V06_DRAFT_VERSION:
+            candidates.append(kids_v06_artifact(archived=True))
         for artifact in candidates:
             if (artifact.version, artifact.sha256) == (row.content_version, row.content_sha256):
                 self._artifact = artifact

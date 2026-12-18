@@ -40,7 +40,7 @@ from morpheo.settings.config import Settings, load_settings
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or load_settings()
-    if settings.kids_v06_enabled:
+    if settings.kids_funnel_enabled and settings.use_kids_v06:
         kids_v06_artifact()
     configure_logging(
         service=settings.service_name,

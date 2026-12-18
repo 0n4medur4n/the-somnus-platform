@@ -648,7 +648,10 @@
             },
             "clinicalStatus": {
               "type": "string",
-              "const": "pending_pediatric_review"
+              "enum": [
+                "pending_pediatric_review",
+                "approved"
+              ]
             },
             "limits": {
               "type": "string"

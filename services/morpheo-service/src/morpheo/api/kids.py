@@ -48,8 +48,9 @@ def get_kids_service(session: SessionDep, request: Request) -> KidsService:
     return KidsService(
         session,
         enabled=settings.kids_funnel_enabled,
-        v06_enabled=settings.kids_v06_enabled,
+        v06_enabled=settings.use_kids_v06,
         provider=provider,
+        synthetic=(settings.env in ("development", "test") and not settings.patient_data_allowed),
     )
 
 

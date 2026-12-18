@@ -62,15 +62,15 @@ fleets:
 | `AI_TIMEOUT_SECONDS` | `8` -- then the interview goes on without the model      |
 | `PATIENT_DATA_ALLOWED` | `false` -- `true` refuses to start unless the EU endpoint |
 | `AI_FIXTURE_FILE` | unset -- recorded outputs instead of OpenAI (dev/test only) |
-| `KIDS_V06_ENABLED` | `false` — enables Kids v0.6 for new synthetic sessions in development and test |
+| `KIDS_V06_ENABLED` | Defaults to `true` in `production` and `false` elsewhere. Overrides the protocol for new Kids interviews. |
 
 ### Morpheo Kids v0.6
 
 The Kids API selects one question at a time from the stages and predicates in
 `clinical/Morpheo_Kids_v06.json`. The app uses the choices, answer states and
 structured fields served for that question. Sessions carry the content version
-and configuration hash. The existing v0.4 artifact continues to serve sessions
-pinned to that version.
+and configuration hash. The existing v0.4 and archived v0.6 draft artifacts
+continue to serve sessions pinned to those versions.
 
 Accepting the diary creates one task for the interview. The diary groups sleep
 by the local wake date and reports coverage per metric using the observations
@@ -82,8 +82,10 @@ Run the attached simulator from the service directory with
 `uv run python clinical/Morpheo_Kids_v06_pruebas.py`. Run the service
 integration tests with `uv run pytest tests/integration/test_kids_v06.py`
 against a disposable MySQL database. The test fixture applies the Morpheo
-migrations. Leave the v0.6 flag off for deployments with patient data pending
-pediatric review.
+migrations. At startup, Morpheo verifies the version and approval state of the
+active v0.6 artifact. For real-caregiver sessions, v0.6 uses model extraction
+through the EU endpoint when configured. The interview uses direct questions
+when that integration is unavailable.
 
 ### Validated instruments (ISI, Epworth, STOP-Bang)
 
@@ -156,7 +158,7 @@ the adult engine. An age under 18 at the first question starts it: under 30
 months the adapted BISQ path, from 30 months to 17 years the adapted BEARS path.
 The model only proposes readings of free text, kept after the guardian confirms
 them, and may rephrase the approved closing lines. It never sets urgency.
-Every result is stamped `pending_pediatric_review`. `KIDS_FUNNEL_ENABLED=false`
+Historical v0.4 results retain `pending_pediatric_review`. `KIDS_FUNNEL_ENABLED=false`
 refuses to open a session. Anonymous sessions share the 30-day deletion.
 
 ```bash

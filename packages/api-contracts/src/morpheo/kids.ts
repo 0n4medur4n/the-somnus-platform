@@ -7,9 +7,8 @@ import { findIdentifyingData } from "./identifying-data.js";
  * free text, which count after the caregiver keeps them, and may rephrase the
  * approved lines. It never sets urgency.
  *
- * `clinicalStatus` stays `pending_pediatric_review` while the protocol file
- * says it is not enabled for production claims. The result is orientation for
- * the guardian, not a diagnosis.
+ * `clinicalStatus` reflects the approval state of the protocol pinned to
+ * the session. The result is an orientation for the guardian.
  */
 
 export const KIDS_LOCALES = ["es", "en", "ca", "fr"] as const;
@@ -133,7 +132,7 @@ export const KidsResultSchema = z
     confirmed: z.boolean(),
     handoff: z.literal("adult").nullable(),
     blocked: z.string().nullable(),
-    clinicalStatus: z.literal("pending_pediatric_review"),
+    clinicalStatus: z.enum(["pending_pediatric_review", "approved"]),
     limits: z.string(),
     criterionF: z.literal("pending"),
     etiology: z.literal("undetermined"),

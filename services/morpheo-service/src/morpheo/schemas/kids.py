@@ -127,7 +127,7 @@ class KidsResultDTO(ContractModel):
     confirmed: bool
     handoff: Literal["adult"] | None
     blocked: str | None
-    clinical_status: Literal["pending_pediatric_review"]
+    clinical_status: Literal["pending_pediatric_review", "approved"]
     limits: str
     criterion_f: Literal["pending"]
     etiology: Literal["undetermined"]

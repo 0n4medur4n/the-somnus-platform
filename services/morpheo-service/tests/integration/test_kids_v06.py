@@ -6,7 +6,7 @@ import json
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,11 +14,13 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from morpheo.ai.provider import ModelReply, ModelRequest
+from morpheo.application.kids_service import KidsService
 from morpheo.infrastructure.models import KidsAnswer, KidsSession, MorpheoAuditEvent
 from morpheo.kids.artifact import V06_FILE, kids_artifact, kids_v06_artifact
 from morpheo.kids.engine import center_minutes
 from morpheo.kids.v06_ui import validate_v06_locales
 from morpheo.main import create_app
+from morpheo.schemas.kids import KidsCreateRequestDTO
 from morpheo.settings.config import Settings, load_settings
 
 URL = "/internal/v1/kids/sessions"
@@ -34,10 +36,12 @@ def client(engine: Engine) -> Iterator[TestClient]:
         yield test_client
 
 
-def _client(*, enabled: bool = True) -> TestClient:
+def _client(
+    *, enabled: bool | None = True, env: Literal["test", "production"] = "test"
+) -> TestClient:
     config = Settings(
         _env_file=None,
-        env="test",
+        env=env,
         database_url=load_settings().database_url,
         ai_extraction_enabled=False,
         kids_v06_enabled=enabled,
@@ -419,6 +423,30 @@ def test_existing_session_uses_its_original_artifact(client: TestClient, engine:
         row = db.get(KidsSession, state["sessionId"])
         assert row and row.content_version == kids_artifact().version
         assert row.content_sha256 == kids_artifact().sha256
+
+
+def test_public_configuration_serves_the_approved_protocol(engine: Engine) -> None:
+    with _client(enabled=None, env="production") as public:
+        state = _start(public)
+        assert state["step"]["key"] == "danger"
+        assert state["step"]["ui"] is not None
+        state = _submit(public, state, {"value": True})
+    assert state["result"]["version"] == "0.6.0"
+    assert state["result"]["clinicalStatus"] == "approved"
+
+
+def test_archived_v06_session_retains_its_report_status(client: TestClient, engine: Engine) -> None:
+    draft = kids_v06_artifact(archived=True)
+    with Session(engine) as db:
+        state = KidsService(db, enabled=True, artifact=draft).create(
+            OWNER, KidsCreateRequestDTO(age_months=84, guardian_confirmed=True, consent_given=True)
+        )
+    resumed = client.get(f"{URL}/{state.session_id}", headers=HEADERS)
+    assert resumed.status_code == 200
+    stopped = _submit(client, resumed.json(), {"value": True})["result"]
+    assert stopped["version"] == "0.6.0-draft"
+    assert stopped["clinicalStatus"] == "pending_pediatric_review"
+    assert stopped["contentSha256"] == draft.sha256
 
 
 def test_v06_controls_are_translated() -> None:
