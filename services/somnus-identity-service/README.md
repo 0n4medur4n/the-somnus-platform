@@ -253,10 +253,10 @@ Every receipt (`consent_receipts`) references a specific
 `legal_document_versions` row. Publishing a newer version does not
 retroactively withdraw existing consent -- it just stops counting as
 `current` (`GET /v1/consents/current`'s `current` field per purpose).
-Migration `0008_publish_approved_health_consent` publishes health-data consent
-v5 in all four locales. It removes the draft notice from v4 and keeps previous
-versions and receipts. The image includes Consent's migration files for the
-one-time migration job.
+The idempotent Consent publication `health-data-v5.sql` publishes health-data
+consent v5 in all four locales. It removes the draft notice from v4 and keeps
+previous versions and receipts. The image includes the file for the one-time
+content publication job.
 Withdrawal (`consent_withdrawals`, a separate table, not a column) is
 the only thing `authorization.service.ts`'s `DENIED_CONSENT_WITHDRAWN`
 check consults: **absence of consent is never treated as withdrawn** --
