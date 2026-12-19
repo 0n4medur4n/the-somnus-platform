@@ -69,10 +69,11 @@ fleets:
 The Kids API selects one question at a time from the stages and predicates in
 `clinical/Morpheo_Kids_v06.json`. The app uses the choices, answer states and
 structured fields served for that question. Sessions carry the content version
-and configuration hash. The existing v0.4 and archived v0.6 draft artifacts
-continue to serve sessions pinned to those versions. Creation can also record
-`childSex` as a caregiver-provided demographic answer alongside the age. This
-answer can be unknown or declined. It has no role in routing or scoring.
+and configuration hash. The v0.4, v0.6 draft and v0.6.0 artifacts continue to
+serve sessions pinned to those versions. The v0.6.1 protocol places `sex` after
+`age` in its entry stage. The interview reuses `childSex` when provided at
+creation and otherwise serves the question. A known answer, an unknown answer
+or a refusal all resolve the question. It has no role in routing or scoring.
 
 Accepting the diary creates one task for the interview. The diary groups sleep
 by the local wake date and reports coverage per metric using the observations

@@ -21,8 +21,7 @@ from morpheo.infrastructure.models import KidsSession
 from morpheo.kids.ai import extract_text, rephrase_lines
 from morpheo.kids.answers import parse_answer, parse_text
 from morpheo.kids.artifact import (
-    V06_DRAFT_VERSION,
-    V06_VERSION,
+    V06_ARTIFACT_FILES,
     KidsArtifact,
     Question,
     kids_artifact,
@@ -60,6 +59,7 @@ logger = logging.getLogger("morpheo.kids")
 _STOP = frozenset({"U0", "U1"})
 _NOT_PROPOSED = frozenset({"danger", "today", "age", "guardian", "safe", "confirm"})
 _V06_NOT_PROPOSED = _NOT_PROPOSED | {
+    "sex",
     "respondent",
     "observer",
     "can_prepare",
@@ -935,10 +935,8 @@ class KidsService:
         if row is None or (row.owner_id is not None and row.owner_id != actor_id):
             return None
         candidates = [self._default_artifact, kids_artifact()]
-        if row.content_version == V06_VERSION:
-            candidates.append(kids_v06_artifact())
-        elif row.content_version == V06_DRAFT_VERSION:
-            candidates.append(kids_v06_artifact(archived=True))
+        if row.content_version in V06_ARTIFACT_FILES:
+            candidates.append(kids_v06_artifact(row.content_version))
         for artifact in candidates:
             if (artifact.version, artifact.sha256) == (row.content_version, row.content_sha256):
                 self._artifact = artifact
