@@ -208,6 +208,9 @@ test("@v2 Kids v0.6: con sesión iniciada, la seguridad va primero y se puede ac
   const seen = await runToResult(page, kids, "conciliación");
   expect(seen).toEqual(expect.arrayContaining(["bed", "days", "diary"]));
   await expect(result).toBeVisible();
+  await page.getByRole("button", { name: es.common.signOut }).click();
+  await expect(page).toHaveURL(/\/login(?:[?#]|$)/);
+  await expect(page.getByRole("heading", { name: es.login.title })).toBeVisible();
 });
 
 test("@v2 Kids v0.6: a los dos años pregunta el sexo después de completar la edad", async ({

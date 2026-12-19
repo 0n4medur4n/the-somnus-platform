@@ -1,4 +1,6 @@
+import { readFile } from "node:fs/promises";
 import { UUIDv7 } from "@somnus/api-contracts";
+import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ConsentAuditRepository } from "../../../src/modules/consent/db/repositories/consent-audit.repository.js";
 import { ConsentPurposesRepository } from "../../../src/modules/consent/db/repositories/consent-purposes.repository.js";
@@ -27,6 +29,40 @@ describe("LegalDocumentsRepository", () => {
   it("finds the seeded document for a purpose", async () => {
     const found = await repo.findByPurposeKey("marketing");
     expect(found?.purposeKey).toBe("marketing");
+  });
+
+  it("publishes the approved health consent without modifying the previous version", async () => {
+    const publication = await readFile(
+      new URL("../../../src/modules/consent/publications/health-data-v5.sql", import.meta.url),
+      "utf8",
+    );
+    const rollback = new Error("Restore consent reference data after the test");
+    await expect(
+      getConsentTestDb().transaction(async (tx) => {
+        const legalDocuments = new LegalDocumentsRepository(tx);
+        const document = await legalDocuments.findByPurposeKey("health_data_processing");
+        if (!document) throw new Error("health consent missing");
+        const locales = ["es", "en", "ca", "fr"] as const;
+        const previous = await Promise.all(
+          locales.map((locale) => legalDocuments.findCurrentVersion(document.id, locale)),
+        );
+
+        await tx.execute(sql.raw(publication));
+        await tx.execute(sql.raw(publication));
+
+        for (const [index, locale] of locales.entries()) {
+          const draft = previous[index];
+          if (!draft) throw new Error("previous health consent missing");
+          const current = await legalDocuments.findCurrentVersion(document.id, locale);
+          expect(draft.version).toBe(4);
+          expect(draft.content).toMatch(/^(BORRADOR|DRAFT|ESBORRANY|PROJET EN ATTENTE)/);
+          expect(await legalDocuments.findVersionById(draft.id)).toEqual(draft);
+          expect(current?.version).toBe(5);
+          expect(current?.content).toBe(draft.content.replace(/^[^\r\n]+\r?\n\r?\n/, ""));
+        }
+        throw rollback;
+      }),
+    ).rejects.toBe(rollback);
   });
 
   it("findCurrentVersion returns the highest version for that document+locale", async () => {
