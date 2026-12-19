@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from morpheo.ai.provider import ModelReply, ModelRequest
 from morpheo.application.kids_service import KidsService
 from morpheo.infrastructure.models import KidsAnswer, KidsSession, MorpheoAuditEvent
-from morpheo.kids.artifact import V06_FILE, kids_artifact, kids_v06_artifact
+from morpheo.kids.artifact import V06_FILE, V06_VERSION, kids_artifact, kids_v06_artifact
 from morpheo.kids.engine import center_minutes
 from morpheo.kids.v06_ui import validate_v06_locales
 from morpheo.main import create_app
@@ -243,7 +243,7 @@ def test_reply_must_match_allowed_states_and_concurrent_retries_are_safe(
     client: TestClient,
     engine: Engine,
 ) -> None:
-    state = _start(client)
+    state, _ = _play(client, _start(client), {}, until="danger")
     step = state["step"]
     assert {option["id"] for option in step["ui"]["absences"]} == {"unknown", "declined"}
     url = f"{URL}/{state['sessionId']}/answers"
@@ -455,7 +455,8 @@ def test_public_kids_uses_morpheo_ai_for_free_text_and_report(engine: Engine) ->
         resumed = public.get(f"{URL}/{done['sessionId']}", headers=HEADERS)
         assert resumed.status_code == 200
         assert resumed.json()["result"]["narrative"] == result["narrative"]
-        stopped = _submit(public, _start(public), {"value": True})["result"]
+        danger, _ = _play(public, _start(public), {}, until="danger")
+        stopped = _submit(public, danger, {"value": True})["result"]
         assert stopped["priority"] == "U0"
         assert stopped["narrative"] is None
         assert len(provider.requests) == 2
@@ -485,7 +486,7 @@ def test_child_sex_is_stored_in_the_kids_evaluation(
     )
     assert response.status_code == 200
     state = response.json()
-    assert state["step"]["key"] == "danger"
+    assert state["step"]["key"] == "respondent"
     assert state["revision"] == 2
     with Session(engine) as db:
         answer = db.scalar(
@@ -495,10 +496,6 @@ def test_child_sex_is_stored_in_the_kids_evaluation(
         )
     assert answer is not None and answer.status == status
     assert (json.loads(answer.value_json) if answer.value_json is not None else None) == value
-    state = _submit(client, state, {"value": False})
-    assert state["step"]["key"] == "today"
-    state = _submit(client, state, {"value": False})
-    assert state["step"]["key"] == "respondent"
 
 
 def test_protocol_serves_sex_after_age_when_not_confirmed(client: TestClient) -> None:
@@ -507,8 +504,6 @@ def test_protocol_serves_sex_after_age_when_not_confirmed(client: TestClient) ->
     assert entry[age_index + 1] == "sex"
 
     state = _start(client)
-    state = _submit(client, state, {"value": False})
-    state = _submit(client, state, {"value": False})
     step = state["step"]
     assert step["key"] == "sex"
     assert [(option["id"], option["label"]) for option in step["options"]] == [
@@ -523,16 +518,21 @@ def test_protocol_serves_sex_after_age_when_not_confirmed(client: TestClient) ->
 def test_public_configuration_serves_the_approved_protocol(engine: Engine) -> None:
     with _client(enabled=None, env="production") as public:
         state = _start(public)
-        assert state["step"]["key"] == "danger"
+        assert state["step"]["key"] == "sex"
         assert state["step"]["ui"] is not None
+        state, _ = _play(public, state, {}, until="danger")
         state = _submit(public, state, {"value": True})
-    assert state["result"]["version"] == "0.6.1"
+    assert state["result"]["version"] == V06_VERSION
     assert state["result"]["clinicalStatus"] == "approved"
 
 
 @pytest.mark.parametrize(
     ("version", "clinical_status"),
-    [("0.6.0-draft", "pending_pediatric_review"), ("0.6.0", "approved")],
+    [
+        ("0.6.0-draft", "pending_pediatric_review"),
+        ("0.6.0", "approved"),
+        ("0.6.1", "approved"),
+    ],
 )
 def test_archived_v06_session_retains_its_report_status(
     client: TestClient, engine: Engine, version: str, clinical_status: str
@@ -552,3 +552,59 @@ def test_archived_v06_session_retains_its_report_status(
 
 def test_v06_controls_are_translated() -> None:
     validate_v06_locales(ART.questions)
+
+
+def test_routine_safety_follows_sleep_questions_and_precedes_the_diary(client: TestClient) -> None:
+    done, asked = _play(
+        client,
+        _start(client),
+        {"bed": True, "story": "Le cuesta dormirse.", "diary": False},
+    )
+    assert asked[:3] == ["sex", "respondent", "story"]
+    assert asked.index("bed") < asked.index("danger") < asked.index("today") < asked.index("diary")
+    assert len(asked) == len(set(asked))
+    assert "preterm" not in asked
+    assert done["status"] == "finished"
+
+
+def test_explicit_danger_in_the_story_interrupts_without_a_provider(client: TestClient) -> None:
+    story, _ = _play(client, _start(client), {}, until="story")
+    check = _submit(client, story, {"value": "Tiene los labios azules."})
+    assert check["stage"] == "SAFETY"
+    assert check["step"]["key"] == "recheck:danger"
+    assert check["result"] is None
+
+    stopped = _submit(client, check, {"value": True})
+    assert stopped["status"] == "stopped"
+    assert stopped["result"]["priority"] == "U0"
+    assert stopped["result"]["narrative"] is None
+
+
+def test_early_negative_safety_checks_are_reused_at_the_close(client: TestClient) -> None:
+    story, _ = _play(client, _start(client), {}, until="story")
+    check = _submit(client, story, {"value": "Tiene los labios azules."})
+    check = _submit(client, check, {"value": False})
+    assert check["step"]["key"] == "recheck:today"
+    cleared = _submit(client, check, {"value": False})
+
+    done, asked = _play(client, cleared, {})
+    assert not {"danger", "today", "recheck:danger", "recheck:today"} & set(asked)
+    assert done["status"] == "finished"
+
+
+@pytest.mark.parametrize(("concern", "interrupted"), [("si", True), ("dudoso", False)])
+def test_model_can_request_confirmation_but_cannot_raise_urgency(
+    client: TestClient, concern: str, interrupted: bool
+) -> None:
+    def complete(request: ModelRequest) -> ModelReply:
+        assert request.schema_name == "kids_extraction"
+        return ModelReply(json.dumps({"items": [], "safety_concern": concern}), "fixture")
+
+    client.app.state.ai = SimpleNamespace(
+        provider=SimpleNamespace(model="fixture", region="eu", complete=complete)
+    )
+    story, _ = _play(client, _start(client), {}, until="story")
+    response = _submit(client, story, {"value": "Ahora tiene una crisis."})
+    assert (response["step"]["key"] == "recheck:danger") is interrupted
+    assert response["status"] == "open"
+    assert response["result"] is None

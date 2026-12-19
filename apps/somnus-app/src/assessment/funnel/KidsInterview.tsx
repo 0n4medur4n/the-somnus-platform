@@ -47,7 +47,7 @@ export function KidsBanner() {
   );
 }
 
-/** Entry safety belongs to the start. Later checks belong to protection. */
+/** Keep versioned intake and protection stages in the order served by Kids. */
 function kidsPhase(
   step: KidsStep | null,
   stage: string | null,
@@ -67,7 +67,7 @@ function kidsPhase(
   ) {
     return "closing";
   }
-  if (stage === "ACTION" || stage === "END") return "closing";
+  if (stage === "DIARY" || stage === "ACTION" || stage === "END") return "closing";
   if (stage === "F0" || stage === null) return "start";
   if (stage === "L" || stage === "BISQ" || stage === "BEARS") return "story";
   return "branches";
@@ -75,7 +75,7 @@ function kidsPhase(
 
 /**
  * The guardian's interview. Months refine the age for children under three;
- * the sex answer and guardian confirmation precede the safety and sleep questions.
+ * sex and guardian confirmation complete the intake before the interview starts.
  */
 export function KidsInterview({
   years,
@@ -212,7 +212,7 @@ export function KidsInterview({
       <FunnelProgress
         phase={
           safetyQuestion
-            ? "start"
+            ? "protection"
             : interview?.result
               ? "result"
               : kidsPhase(step, interview?.stage ?? null, interview !== null)

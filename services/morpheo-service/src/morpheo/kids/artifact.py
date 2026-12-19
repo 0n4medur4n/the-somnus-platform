@@ -20,10 +20,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 CLINICAL_DIR = Path(__file__).resolve().parents[3] / "clinical"
 ARTIFACT_FILE = CLINICAL_DIR / "Morpheo_Kids_v04.json"
 V06_FILE = CLINICAL_DIR / "Morpheo_Kids_v06.json"
-V06_VERSION = "0.6.1"
+V06_VERSION = "0.6.2"
 V06_DRAFT_VERSION = "0.6.0-draft"
 V06_ARTIFACT_FILES = {
     V06_VERSION: V06_FILE,
+    "0.6.1": CLINICAL_DIR / "Morpheo_Kids_v0.6.1.json",
     "0.6.0": CLINICAL_DIR / "Morpheo_Kids_v0.6.0.json",
     V06_DRAFT_VERSION: CLINICAL_DIR / "Morpheo_Kids_v06_draft.json",
 }
