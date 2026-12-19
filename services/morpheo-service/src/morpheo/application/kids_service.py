@@ -17,6 +17,8 @@ from typing import Any, Literal
 from sqlalchemy.orm import Session
 
 from morpheo.ai.provider import Provider
+from morpheo.funnel.interview import risk_hits
+from morpheo.funnel.locales import bundle
 from morpheo.infrastructure.models import KidsSession
 from morpheo.kids.ai import extract_text, rephrase_lines
 from morpheo.kids.answers import parse_answer, parse_text
@@ -356,6 +358,23 @@ class KidsService:
             self._trigger_recheck(row, ["danger", "today"])
         if qid == "story" and status == "known" and isinstance(value, str):
             self._propose(row, qid, value)
+        if "SAFETY" in self._artifact.groups:
+            self._check_reported_risk(row, question, value, detail)
+
+    def _check_reported_risk(
+        self, row: KidsSession, question: Question, value: Any, detail: str | None
+    ) -> None:
+        """Use Morpheo's text screen to ask the pediatric check, never to answer it."""
+        texts = [detail] if detail else []
+        if question.kind == "text" and isinstance(value, str):
+            texts.append(value)
+        elif question.kind == "object" and isinstance(value, dict) and question.ui is not None:
+            for field in question.ui.fields:
+                item = value.get(field.id)
+                if field.component == "textarea" and item and isinstance(item["value"], str):
+                    texts.append(item["value"])
+        if texts and {"S1", "S4"} & risk_hits(bundle(row.locale).artifact, "\n".join(texts)).keys():
+            self._trigger_recheck(row, ["danger", "today"])
 
     @staticmethod
     def _parse_detail(
@@ -421,7 +440,9 @@ class KidsService:
                     items.pop("concern")
             if items:
                 self._repo.set_pending(row, {"source": source, "items": list(items.values())})
-            if found.safety_concern in {"si", "dudoso"}:
+            if found.safety_concern == "si" or (
+                found.safety_concern == "dudoso" and "SAFETY" not in self._artifact.groups
+            ):
                 self._trigger_recheck(row, ["danger", "today"])
             return
         if found.safety_concern in {"si", "dudoso"}:
@@ -618,7 +639,8 @@ class KidsService:
                 return None
             if pending and pending.get("recheck"):
                 qid = str(pending["recheck"][0])
-                return KidsStep(f"recheck:{qid}", qid, "ask", "ENTRY")
+                stage = _stage(self._artifact, qid)
+                return KidsStep(f"recheck:{qid}", qid, "ask", stage)
             if pending and pending.get("correction"):
                 qid = str(pending["correction"])
                 return KidsStep(qid, qid, "ask", _stage(self._artifact, qid))

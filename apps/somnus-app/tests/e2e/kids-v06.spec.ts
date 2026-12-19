@@ -30,10 +30,16 @@ async function startFromConsent(page: Page, messages: typeof es | typeof ca) {
   await sex.getByRole("radio", { name: messages.kids.sex.hombre, exact: true }).check();
   await sex.getByLabel(messages.kids.guardian, { exact: true }).check();
   await sex.getByRole("button", { name: messages.kids.actions.continue, exact: true }).click();
+  await expect(kids.locator('section[data-step-key="respondent"]')).toBeVisible();
   return kids;
 }
 
-async function runToResult(page: Page, kids: Locator, caseType: "conciliación" | "respiración") {
+async function runToResult(
+  page: Page,
+  kids: Locator,
+  caseType: "conciliación" | "respiración",
+  stopAt?: "danger",
+) {
   const seen: string[] = [];
   for (let count = 0; count < 48; count += 1) {
     if (await kids.getByRole("heading", { name: es.kids.resultTitle }).isVisible()) break;
@@ -41,6 +47,7 @@ async function runToResult(page: Page, kids: Locator, caseType: "conciliación" 
     await expect(step).toBeVisible();
     const key = await step.getAttribute("data-step-key");
     if (!key) throw new Error("Missing Kids step");
+    if (key === stopAt) return seen;
     expect(seen).not.toContain(key);
     seen.push(key);
     expect(key).not.toMatch(/^(preterm|concern|difficulty|development)$/);
@@ -53,7 +60,19 @@ async function runToResult(page: Page, kids: Locator, caseType: "conciliación" 
     );
     if (key === "respondent") await click("Madre");
     else if (key === "story") await click("No tengo una preocupación concreta");
-    else if (key === "diary") {
+    else if (key === "danger") {
+      await expect(step.getByRole("button")).toHaveText([
+        "Sí",
+        "No",
+        "No lo sé",
+        "Prefiero no responder",
+      ]);
+      await expect(step.locator('[aria-pressed="true"], input:checked')).toHaveCount(0);
+      await expect(kids.locator('[aria-current="step"]')).toHaveText(
+        es.funnel.progress.parts.protection,
+      );
+      await click(es.kids.actions.no);
+    } else if (key === "diary") {
       await expect(step.getByRole("button")).toHaveText([
         "Sí, quiero registrar el sueño",
         "No, por ahora",
@@ -96,25 +115,14 @@ async function runToResult(page: Page, kids: Locator, caseType: "conciliación" 
 for (const caseType of ["conciliación", "respiración"] as const) {
   test(`@v2 Kids v0.6: siete años, ${caseType}`, async ({ page }) => {
     const kids = await start(page);
-    const danger = kids.locator('section[data-step-key="danger"]');
-    await expect(danger).toBeVisible();
-    await expect(danger.getByRole("button")).toHaveText([
-      "Sí",
-      "No",
-      "No lo sé",
-      "Prefiero no responder",
-    ]);
-    await expect(danger.locator('[aria-pressed="true"], input:checked')).toHaveCount(0);
-    await page.screenshot({
-      path: test.info().outputPath("estados-permitidos.png"),
-      fullPage: true,
-    });
+    await expect(kids.locator('section[data-step-key="respondent"]')).toBeVisible();
+    await expect(kids.locator('section[data-step-key="danger"]')).toHaveCount(0);
 
     const seen = await runToResult(page, kids, caseType);
 
     await expect(kids.getByRole("heading", { name: es.kids.resultTitle })).toBeVisible();
     await expect(kids.getByText(es.kids.pendingReview)).toHaveCount(0);
-    expect(seen).toContain("diary");
+    expect(seen.slice(-5)).toEqual(["danger", "today", "diary", "summary", "confirm"]);
     if (caseType === "respiración") {
       expect(seen).toContain("recurrent");
       expect(
@@ -149,7 +157,9 @@ for (const caseType of ["conciliación", "respiración"] as const) {
 }
 
 test("@v2 Kids v0.6: només els estats admesos en català", async ({ page }) => {
-  const kids = await start(page, "ca");
+  const kids = await start(page);
+  await runToResult(page, kids, "conciliación", "danger");
+  await page.goto("/assessment?lng=ca");
   const danger = kids.locator('section[data-step-key="danger"]');
   await expect(danger.getByRole("button")).toHaveText([
     "Sí",
@@ -159,7 +169,7 @@ test("@v2 Kids v0.6: només els estats admesos en català", async ({ page }) => 
   ]);
 });
 
-test("@v2 Kids v0.6: con sesión iniciada, la seguridad va primero y se puede aclarar", async ({
+test("@v2 Kids v0.6: con sesión iniciada, la seguridad va al final y se puede aclarar", async ({
   page,
 }) => {
   const email = uniqueEmail("kids-guardian");
@@ -189,12 +199,14 @@ test("@v2 Kids v0.6: con sesión iniciada, la seguridad va primero y se puede ac
   const result = kids.getByRole("heading", { name: es.kids.resultTitle, exact: true });
   const safetyPause = kids.getByRole("heading", { name: es.kids.safetyUnclear });
   const review = kids.getByRole("button", { name: es.kids.reviewSafety });
+  const explored = await runToResult(page, kids, "conciliación", "danger");
+  expect(explored).toEqual(expect.arrayContaining(["bed", "days"]));
   await expect(danger).toBeVisible();
-  await expect(activeStage).toHaveText(es.funnel.progress.parts.start);
+  await expect(activeStage).toHaveText(es.funnel.progress.parts.protection);
   await danger.getByRole("button", { name: es.kids.actions.unknown, exact: true }).click();
   await expect(safetyPause).toBeVisible();
   await expect(result).toHaveCount(0);
-  await expect(activeStage).toHaveText(es.funnel.progress.parts.start);
+  await expect(activeStage).toHaveText(es.funnel.progress.parts.protection);
 
   await page.reload();
   await expect(safetyPause).toBeVisible();
@@ -203,10 +215,10 @@ test("@v2 Kids v0.6: con sesión iniciada, la seguridad va primero y se puede ac
   await danger.getByRole("button", { name: es.kids.actions.no, exact: true }).click();
   await expect(today).toBeVisible();
   await today.getByRole("button", { name: es.kids.actions.no, exact: true }).click();
-  await expect(kids.locator('section[data-step-key="respondent"]')).toBeVisible();
+  await expect(kids.locator('section[data-step-key="diary"]')).toBeVisible();
   await expect(result).toHaveCount(0);
   const seen = await runToResult(page, kids, "conciliación");
-  expect(seen).toEqual(expect.arrayContaining(["bed", "days", "diary"]));
+  expect(seen).toEqual(["diary", "summary", "confirm"]);
   await expect(result).toBeVisible();
   await page.getByRole("button", { name: es.common.signOut }).click();
   await expect(page).toHaveURL(/\/login(?:[?#]|$)/);
@@ -239,5 +251,19 @@ test("@v2 Kids v0.6: a los dos años pregunta el sexo después de completar la e
   const response = await created;
   expect(response.ok()).toBe(true);
   expect(response.request().postDataJSON()).toMatchObject({ ageMonths: 30, childSex: "unknown" });
-  await expect(kids.locator('section[data-step-key="danger"]')).toBeVisible();
+  await expect(kids.locator('section[data-step-key="respondent"]')).toBeVisible();
+});
+
+test("@v2 Kids v0.6: el peligro del relato interrumpe antes de preguntar por el sueño", async ({
+  page,
+}) => {
+  const kids = await start(page);
+  await kids.getByRole("button", { name: "Madre", exact: true }).click();
+  const story = kids.locator('section[data-step-key="story"]');
+  await story.locator("textarea").fill("Tiene los labios azules.");
+  await story.getByRole("button", { name: es.kids.actions.continue, exact: true }).click();
+  const check = kids.locator('section[data-step-key="recheck:danger"]');
+  await check.getByRole("button", { name: es.kids.actions.yes, exact: true }).click();
+  await expect(kids.getByRole("heading", { name: es.kids.resultTitle })).toBeVisible();
+  await expect(kids.locator("section[data-step-key]")).toHaveCount(0);
 });
