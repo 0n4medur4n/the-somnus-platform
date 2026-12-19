@@ -60,11 +60,15 @@ in the browser. Defaults exist only in development builds. See
 
 For the Kids v0.6 browser tests, run the local stack with
 `KIDS_V06_ENABLED=true` and filter Playwright to `Kids v0.6`. The tests walk
-synthetic interviews via edge and Morpheo. They cover the sex question after
-the age in years or years and months, the routine protection questions at the
+synthetic interviews via edge and Morpheo. They cover the sex and who answers
+on the start screen after the age in years or years and months (who answers is
+not asked again), the routine protection questions at the
 close, and the interruption when the caregiver reports immediate danger in
 the narrative. They also sign in as a caregiver to resume a safety pause,
 review its answer and complete the assessment.
+
+In the Kids questionnaire, Back on the first question returns to the start
+screen, and Back on the start screen returns to the age question.
 
 ## Real Firebase Hosting builds
 

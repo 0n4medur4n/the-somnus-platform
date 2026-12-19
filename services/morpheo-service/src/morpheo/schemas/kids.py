@@ -13,6 +13,9 @@ from morpheo.schemas.funnel import FunnelSex
 KidsLocale = Literal["es", "en", "ca", "fr"]
 KidsAbsence = Literal["unknown", "not_observed", "declined"]
 KidsDecisionName = Literal["confirmado", "corregido", "quitado"]
+# Who answers for the child, asked once at the start together with the guardian
+# confirmation: every option is an adult authorised to answer.
+KidsRespondent = Literal["mother", "father", "guardian", "other"]
 
 
 class KidsOptionDTO(ContractModel):
@@ -152,6 +155,7 @@ class KidsCreateRequestDTO(ContractModel):
     consent_given: bool
     age_months: int = Field(ge=0, le=1800)
     child_sex: FunnelSex | Literal["unknown", "declined"] | None = None
+    respondent: KidsRespondent | None = None
     guardian_confirmed: bool
     locale: KidsLocale = "es"
 

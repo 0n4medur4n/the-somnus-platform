@@ -74,6 +74,15 @@ to serve sessions pinned to those versions. The protocol places `sex` after
 `age` in its entry stage. The interview reuses `childSex` when provided at
 creation and otherwise serves the question. A known answer, an unknown answer
 or a refusal all resolve the question. It has no role in routing or scoring.
+`respondent` works the same way: the app asks who answers on its start screen,
+next to the sex, and sends it at creation, so the interview does not ask it
+again. Only an authorised adult is accepted (mother, father, guardian or
+another authorised adult).
+
+Back (`/back`) drops the most recent answer, and each further back drops the
+one before it. Age, guardian, sex and who answers are not dropped. When nothing
+is left to drop, back serves the current question again, and the app returns
+to its start screen, where those answers can be changed.
 
 In v0.6.2, the routine protection questions follow the sleep interview and
 precede the diary and closing steps. Risk reported in free text or in a
@@ -91,7 +100,17 @@ Run the attached simulator from the service directory with
 `uv run python clinical/Morpheo_Kids_v06_pruebas.py`. Run the service
 integration tests with `uv run pytest tests/integration/test_kids_v06.py`
 against a disposable MySQL database. The test fixture applies the Morpheo
-migrations. At startup, Morpheo verifies the version and approval state of the
+migrations.
+
+`uv run python -X utf8 -m morpheo.kids.vignettes` replays the protocol's flow
+tests and the draft Kids cases in `clinical/kids/vignettes_kids_borrador.json`
+(pending Jesús's review) through the real service on SQLite. It reports blank
+screens, repeated questions, story items asked again, safety asked too early or
+missed after a clear alert, back that does not walk back, and each case's
+expected outcomes. `--case K-22` runs one case; `--report <file>` writes a
+Markdown report. `tests/unit/kids/test_intake_back.py` fails if any case shows
+a blank, a repeat, a story item asked again, a back fault or an error.
+At startup, Morpheo verifies the version and approval state of the
 active v0.6 artifact. Kids uses the configured Morpheo model to propose facts
 from free text for caregiver confirmation and to phrase the report from the
 protocol's approved lines. Urgent instructions are shown verbatim.

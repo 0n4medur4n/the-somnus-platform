@@ -242,6 +242,17 @@ export function FunnelAssessment({
             setKidsYears(null);
             restart();
           }}
+          onBack={() => {
+            // Back to the age question of the interview that sent us here.
+            setKidsYears(null);
+            if (interview?.step) {
+              store(interview.sessionId);
+              setPhase("interview");
+              focusTop();
+            } else {
+              restart();
+            }
+          }}
         />
       ) : (
         <>

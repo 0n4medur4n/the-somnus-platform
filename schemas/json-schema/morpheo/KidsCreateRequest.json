@@ -27,6 +27,22 @@
         }
       ]
     },
+    "respondent": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "mother",
+            "father",
+            "guardian",
+            "other"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "guardianConfirmed": {
       "type": "boolean",
       "const": true

@@ -14,6 +14,7 @@ import { findIdentifyingData } from "./identifying-data.js";
 
 export const KIDS_LOCALES = ["es", "en", "ca", "fr"] as const;
 export const KidsLocaleSchema = z.enum(KIDS_LOCALES);
+export const KIDS_RESPONDENTS = ["mother", "father", "guardian", "other"] as const;
 
 export const KidsOptionSchema = z
   .object({ id: z.string(), label: z.string(), exclusive: z.boolean().optional() })
@@ -182,6 +183,9 @@ export const KidsCreateRequestSchema = z
     consentGiven: z.literal(true),
     ageMonths: z.number().int().min(0).max(1800),
     childSex: z.enum([...FUNNEL_SEXES, "unknown", "declined"]).nullish(),
+    // Who answers for the child, chosen on the start screen; every option is an
+    // adult authorised to answer, so the interview does not ask it again.
+    respondent: z.enum(KIDS_RESPONDENTS).nullish(),
     guardianConfirmed: z.literal(true),
     locale: KidsLocaleSchema,
   })

@@ -674,7 +674,13 @@
     },
     "safetyUnclear": "Cal aclarir la resposta de seguretat",
     "reviewSafety": "Revisar la resposta de seguretat",
-    "guardian": "Sóc el seu pare, la seva mare o un tutor adult i responc per ell o ella.",
+    "respondent": {
+      "question": "Qui respon el qüestionari?",
+      "mother": "Mare",
+      "father": "Pare",
+      "guardian": "Tutor legal adult",
+      "other": "Un altre adult autoritzat"
+    },
     "urgent": "Si hi ha perill ara, truca al 112.",
     "resultTitle": "Orientació",
     "pendingReview": "Textos pendents de revisió pediàtrica.",

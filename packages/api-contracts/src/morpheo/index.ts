@@ -186,6 +186,7 @@ export {
 export {
   KIDS_CONTRACT_SCHEMAS,
   KIDS_LOCALES,
+  KIDS_RESPONDENTS,
   type KidsAnswerRequest,
   KidsAnswerRequestSchema,
   type KidsCreateRequest,

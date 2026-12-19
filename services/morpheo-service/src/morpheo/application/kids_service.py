@@ -118,6 +118,14 @@ class KidsService:
             self._repo.add_answer(
                 row, "sex", status, sex if status == "known" else None, "caregiver", advance=False
             )
+        respondent = art.questions.get("respondent")
+        if body.respondent is not None and respondent is not None:
+            if body.respondent not in respondent.options:
+                raise KidsRejected("invalid_value")
+            # Answered at the start with the guardian confirmation: not asked again.
+            self._repo.add_answer(
+                row, "respondent", "known", body.respondent, "caregiver", advance=False
+            )
         self._repo.audit(
             row.id,
             "kids.session.created",
@@ -185,12 +193,17 @@ class KidsService:
         row = self._owned(session_id, actor_id, lock=True)
         if row is None:
             return None
-        preserved = {"age", "guardian", "sex"}
+        # The start screen's answers: the app goes back to that screen for them.
+        preserved = {"age", "guardian", "sex", "respondent"}
         if self._artifact.stages:
             saved = self._latest(row)
             editable = [
                 qid for qid in saved if qid not in preserved and qid in self._artifact.questions
             ]
+            # Already going back to a question: the next "back" is the one before it.
+            correcting = (_pending(row) or {}).get("correction")
+            if correcting in editable:
+                editable = editable[: editable.index(correcting)]
             if row.status != "stopped" and editable:
                 self._correct(row, editable[-1])
         else:
