@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { NavLink } from "react-router";
+import { NavLink, useNavigate } from "react-router";
 import { useAuth } from "../auth/useAuth.js";
 import { Avatar } from "../components/Avatar.js";
 import { type Brand, BrandLogo } from "../components/BrandLogo.js";
@@ -36,6 +36,13 @@ export function MorpheoLayout({
 }) {
   const { t } = useTranslation();
   const { state, logout } = useAuth();
+  const navigate = useNavigate();
+
+  async function signOut() {
+    await logout();
+    void navigate("/login", { replace: true });
+  }
+
   const me = state.status === "authenticated" ? state.me : null;
 
   return (
@@ -51,7 +58,11 @@ export function MorpheoLayout({
             {me ? <Avatar me={me} className="hidden h-9 w-9 text-sm sm:flex" /> : null}
             <ThemeSwitcher />
             <LanguageSwitcher />
-            <Button variant="secondary" className="whitespace-nowrap" onClick={() => void logout()}>
+            <Button
+              variant="secondary"
+              className="whitespace-nowrap"
+              onClick={() => void signOut()}
+            >
               {t("common.signOut")}
             </Button>
           </div>

@@ -57,6 +57,13 @@
       "when": 1797350898302,
       "tag": "0007_wellness_data_processing_purpose",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "5",
+      "when": 1797679849487,
+      "tag": "0008_publish_approved_health_consent",
+      "breakpoints": true
     }
   ]
 }
