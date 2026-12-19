@@ -20,9 +20,13 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 CLINICAL_DIR = Path(__file__).resolve().parents[3] / "clinical"
 ARTIFACT_FILE = CLINICAL_DIR / "Morpheo_Kids_v04.json"
 V06_FILE = CLINICAL_DIR / "Morpheo_Kids_v06.json"
-V06_DRAFT_FILE = CLINICAL_DIR / "Morpheo_Kids_v06_draft.json"
-V06_VERSION = "0.6.0"
+V06_VERSION = "0.6.1"
 V06_DRAFT_VERSION = "0.6.0-draft"
+V06_ARTIFACT_FILES = {
+    V06_VERSION: V06_FILE,
+    "0.6.0": CLINICAL_DIR / "Morpheo_Kids_v0.6.0.json",
+    V06_DRAFT_VERSION: CLINICAL_DIR / "Morpheo_Kids_v06_draft.json",
+}
 PROMPTS_DIR = CLINICAL_DIR / "kids" / "prompts"
 
 AnswerKind = Literal[
@@ -380,14 +384,14 @@ def kids_artifact() -> KidsArtifact:
     return load()
 
 
-@lru_cache(maxsize=2)
-def kids_v06_artifact(*, archived: bool = False) -> KidsArtifact:
+@lru_cache(maxsize=4)
+def kids_v06_artifact(version: str = V06_VERSION) -> KidsArtifact:
     from morpheo.kids.v06_ui import validate_v06_locales
 
-    path = V06_DRAFT_FILE if archived else V06_FILE
+    path = V06_ARTIFACT_FILES[version]
     artifact = load(path)
-    version = V06_DRAFT_VERSION if archived else V06_VERSION
-    if artifact.version != version or artifact.production_enabled == archived:
+    production_enabled = version != V06_DRAFT_VERSION
+    if artifact.version != version or artifact.production_enabled != production_enabled:
         raise KidsArtifactError(f"{path.name} has an unexpected version or approval state")
     validate_v06_locales(artifact.questions)
     return artifact
