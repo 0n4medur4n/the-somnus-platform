@@ -73,6 +73,7 @@ def _submit(client: TestClient, state: dict[str, Any], reply: dict[str, Any]) ->
 
 def _default(qid: str, age: int) -> Any:
     overrides = {
+        "sex": None,
         "respondent": "mother",
         "story": None,
         "placed": "back",
@@ -494,6 +495,29 @@ def test_child_sex_is_stored_in_the_kids_evaluation(
         )
     assert answer is not None and answer.status == status
     assert (json.loads(answer.value_json) if answer.value_json is not None else None) == value
+    state = _submit(client, state, {"value": False})
+    assert state["step"]["key"] == "today"
+    state = _submit(client, state, {"value": False})
+    assert state["step"]["key"] == "respondent"
+
+
+def test_protocol_serves_sex_after_age_when_not_confirmed(client: TestClient) -> None:
+    entry = ART.groups["ENTRY"]
+    age_index = entry.index("age")
+    assert entry[age_index + 1] == "sex"
+
+    state = _start(client)
+    state = _submit(client, state, {"value": False})
+    state = _submit(client, state, {"value": False})
+    step = state["step"]
+    assert step["key"] == "sex"
+    assert [(option["id"], option["label"]) for option in step["options"]] == [
+        ("mujer", "Femenino"),
+        ("hombre", "Masculino"),
+    ]
+    assert [option["id"] for option in step["ui"]["absences"]] == ["unknown", "declined"]
+    state = _submit(client, state, {"absence": "declined"})
+    assert state["step"]["key"] == "respondent"
 
 
 def test_public_configuration_serves_the_approved_protocol(engine: Engine) -> None:
@@ -502,22 +526,28 @@ def test_public_configuration_serves_the_approved_protocol(engine: Engine) -> No
         assert state["step"]["key"] == "danger"
         assert state["step"]["ui"] is not None
         state = _submit(public, state, {"value": True})
-    assert state["result"]["version"] == "0.6.0"
+    assert state["result"]["version"] == "0.6.1"
     assert state["result"]["clinicalStatus"] == "approved"
 
 
-def test_archived_v06_session_retains_its_report_status(client: TestClient, engine: Engine) -> None:
-    draft = kids_v06_artifact(archived=True)
+@pytest.mark.parametrize(
+    ("version", "clinical_status"),
+    [("0.6.0-draft", "pending_pediatric_review"), ("0.6.0", "approved")],
+)
+def test_archived_v06_session_retains_its_report_status(
+    client: TestClient, engine: Engine, version: str, clinical_status: str
+) -> None:
+    archived = kids_v06_artifact(version)
     with Session(engine) as db:
-        state = KidsService(db, enabled=True, artifact=draft).create(
+        state = KidsService(db, enabled=True, artifact=archived).create(
             OWNER, KidsCreateRequestDTO(age_months=84, guardian_confirmed=True, consent_given=True)
         )
     resumed = client.get(f"{URL}/{state.session_id}", headers=HEADERS)
     assert resumed.status_code == 200
     stopped = _submit(client, resumed.json(), {"value": True})["result"]
-    assert stopped["version"] == "0.6.0-draft"
-    assert stopped["clinicalStatus"] == "pending_pediatric_review"
-    assert stopped["contentSha256"] == draft.sha256
+    assert stopped["version"] == version
+    assert stopped["clinicalStatus"] == clinical_status
+    assert stopped["contentSha256"] == archived.sha256
 
 
 def test_v06_controls_are_translated() -> None:
