@@ -30,6 +30,7 @@ async function startFromConsent(page: Page, messages: typeof es | typeof ca) {
   await sex.getByRole("radio", { name: messages.kids.sex.hombre, exact: true }).check();
   await sex.getByLabel(messages.kids.guardian, { exact: true }).check();
   await sex.getByRole("button", { name: messages.kids.actions.continue, exact: true }).click();
+  await expect(kids.locator('section[data-step-key="respondent"]')).toBeVisible();
   return kids;
 }
 
