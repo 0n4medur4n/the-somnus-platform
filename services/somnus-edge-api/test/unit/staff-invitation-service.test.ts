@@ -67,4 +67,35 @@ describe("StaffInvitationService", () => {
     });
     expect(setSomnusUserId).toHaveBeenCalledWith(active.sessionId, ACTOR);
   });
+
+  it("asks about the session credential, ignores any other id, and ends a dead session", async () => {
+    const revoke = vi.fn().mockResolvedValue(undefined);
+    const { client, requests } = makeFakeIdentityClient((req) => {
+      expect(JSON.parse(req.body ?? "{}")).toEqual({
+        actorUserId: ACTOR,
+        passkeyCredentialId: "from-session",
+      });
+      return {
+        status: 403,
+        body: {
+          error: {
+            code: "FORBIDDEN",
+            message: "Not allowed in the admin console.",
+            correlationId: "c",
+            details: { reasonCode: "DENIED_PASSKEY_CREDENTIAL" },
+          },
+        },
+      };
+    });
+    const service = new StaffInvitationService(client, { revoke } as unknown as SessionService);
+    const active = {
+      ...session("ana@example.com"),
+      somnusUserId: ACTOR,
+      passkeyCredentialId: "from-session",
+    };
+
+    await expect(service.pending(active)).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
+    expect(requests[0]?.path).toBe("/internal/v1/authorization/admin-context");
+    expect(revoke).toHaveBeenCalledWith(active.sessionId);
+  });
 });

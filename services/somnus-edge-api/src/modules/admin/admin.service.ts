@@ -29,18 +29,30 @@ export class AdminProxyService {
     actorId: string,
     capability: AdminCapability,
     correlationId: string,
+    passkeyCredentialId?: string,
   ): Promise<AdminCapabilityCheckResponse> {
     const response = await this.identity.post("/internal/v1/authorization/admin-check", {
       correlationId,
-      body: { actorUserId: actorId, capability },
+      body: {
+        actorUserId: actorId,
+        capability,
+        ...(passkeyCredentialId ? { passkeyCredentialId } : {}),
+      },
     });
     return this.parse(AdminCapabilityCheckResponseSchema, response.body, correlationId);
   }
 
-  async context(actorId: string, correlationId: string): Promise<AdminContextResponse> {
+  async context(
+    actorId: string,
+    correlationId: string,
+    passkeyCredentialId?: string,
+  ): Promise<AdminContextResponse> {
     const response = await this.identity.post("/internal/v1/authorization/admin-context", {
       correlationId,
-      body: { actorUserId: actorId },
+      body: {
+        actorUserId: actorId,
+        ...(passkeyCredentialId ? { passkeyCredentialId } : {}),
+      },
     });
     return this.parse(AdminContextResponseSchema, response.body, correlationId);
   }
@@ -52,8 +64,9 @@ export class AdminProxyService {
   async hasAnyInternalRole(
     actorId: string,
     correlationId: string,
+    passkeyCredentialId?: string,
   ): Promise<{ allowed: boolean; reasonCode: string }> {
-    const context = await this.context(actorId, correlationId);
+    const context = await this.context(actorId, correlationId, passkeyCredentialId);
     return context.roleKeys.length > 0
       ? { allowed: true, reasonCode: "AUTHORIZED_BY_INTERNAL_ROLE" }
       : { allowed: false, reasonCode: "DENIED_NOT_AN_INTERNAL_ROLE" };
@@ -64,13 +77,17 @@ export class AdminProxyService {
    * never show a control identity would refuse. Profiles are deliberately not
    * included: the console shows who is signed in, not their clinical profile.
    */
-  async me(actorId: string, correlationId: string): Promise<AdminMeResponse> {
+  async me(
+    actorId: string,
+    correlationId: string,
+    passkeyCredentialId?: string,
+  ): Promise<AdminMeResponse> {
     const [meResponse, context] = await Promise.all([
       this.identity.get("/v1/me", {
         correlationId,
         headers: { [ACTOR_ID_HEADER]: actorId },
       }),
-      this.context(actorId, correlationId),
+      this.context(actorId, correlationId, passkeyCredentialId),
     ]);
     const me = this.parse(MeResponseSchema, meResponse.body, correlationId);
     return { user: me.user, roleKeys: context.roleKeys, capabilities: context.capabilities };

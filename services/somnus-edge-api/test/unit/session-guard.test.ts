@@ -1,12 +1,14 @@
 import type { ExecutionContext } from "@nestjs/common";
 import { SomnusError } from "@somnus/errors";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SessionGuard } from "../../src/modules/sessions/session.guard.js";
 import type { SessionRecord, SessionService } from "../../src/modules/sessions/session.service.js";
+import { makeFakeIdentityClient } from "../support/fake-identity.js";
 
 type FakeRequest = {
   cookies: Record<string, string | undefined>;
   correlationId?: string;
+  body?: unknown;
   unsignCookie: (value: string) => { valid: boolean; renew: boolean; value: string | null };
   session?: SessionRecord;
 };
@@ -76,5 +78,52 @@ describe("SessionGuard", () => {
     const allowed = await guard.canActivate(contextFor(req));
     expect(allowed).toBe(true);
     expect(req.session).toEqual(record);
+  });
+
+  it("ends the session when its passkey is dead and never reads ids from the request", async () => {
+    const revoke = vi.fn(async () => undefined);
+    const record: SessionRecord = {
+      sessionId: "session-id",
+      firebaseUid: "uid-1",
+      email: "u@example.com",
+      createdAt: new Date(),
+      expiresAt: new Date(Date.now() + 3600_000),
+      revokedAt: null,
+      somnusUserId: "018f0000-0000-7000-8000-000000000abc",
+      client: "console",
+      passkeyCredentialId: "from-session",
+    };
+    const { client, requests } = makeFakeIdentityClient(() => ({
+      status: 403,
+      body: {
+        error: {
+          code: "FORBIDDEN",
+          message: "Not allowed in the admin console.",
+          correlationId: "c",
+          details: { reasonCode: "DENIED_PASSKEY_CREDENTIAL" },
+        },
+      },
+    }));
+    const guard = new SessionGuard(
+      { validate: async () => record, revoke } as unknown as SessionService,
+      client,
+    );
+    const req: FakeRequest = {
+      cookies: { __session: "signed.value" },
+      body: {
+        actorUserId: "018f0000-0000-7000-8000-000000000999",
+        passkeyCredentialId: "from-browser",
+      },
+      unsignCookie: () => ({ valid: true, renew: false, value: "session-id" }),
+    };
+    await expect(guard.canActivate(contextFor(req))).rejects.toMatchObject({
+      code: "UNAUTHENTICATED",
+    });
+    expect(JSON.parse(requests[0]?.body ?? "{}")).toEqual({
+      actorUserId: "018f0000-0000-7000-8000-000000000abc",
+      passkeyCredentialId: "from-session",
+    });
+    expect(revoke).toHaveBeenCalledWith("session-id");
+    expect(req.session).toBeUndefined();
   });
 });

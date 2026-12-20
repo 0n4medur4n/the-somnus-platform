@@ -39,6 +39,26 @@ describe("AdminProxyService", () => {
     expect(requests).toHaveLength(1);
   });
 
+  it("sends only the credential id it was given, which is the session's", async () => {
+    const { client, requests } = makeFakeIdentityClient(() => ({
+      status: 200,
+      body: { allowed: true, decisionId: UUIDv7(), reasonCode: "AUTHORIZED_BY_INTERNAL_ROLE" },
+    }));
+
+    await new AdminProxyService(client).checkCapability(
+      ACTOR,
+      "admin_break_glass",
+      "corr-1",
+      "from-session",
+    );
+
+    expect(JSON.parse(requests[0]?.body ?? "{}")).toEqual({
+      actorUserId: ACTOR,
+      capability: "admin_break_glass",
+      passkeyCredentialId: "from-session",
+    });
+  });
+
   it("carries a denial through unchanged", async () => {
     const { client } = makeFakeIdentityClient(() => ({
       status: 200,
