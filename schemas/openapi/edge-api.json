@@ -6534,6 +6534,17 @@
             ],
             "nullable": true
           },
+          "respondent": {
+            "type": "string",
+            "enum": [
+              "mother",
+              "father",
+              "guardian",
+              "other",
+              null
+            ],
+            "nullable": true
+          },
           "guardianConfirmed": {
             "type": "boolean",
             "enum": [

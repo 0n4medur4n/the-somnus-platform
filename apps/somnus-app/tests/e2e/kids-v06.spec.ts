@@ -28,9 +28,11 @@ async function startFromConsent(page: Page, messages: typeof es | typeof ca) {
   const sex = kids.locator('section[data-step-key="child-sex"]');
   await expect(sex.getByRole("radio", { checked: true })).toHaveCount(0);
   await sex.getByRole("radio", { name: messages.kids.sex.hombre, exact: true }).check();
-  await sex.getByLabel(messages.kids.guardian, { exact: true }).check();
+  // Who answers is chosen here, once: the engine does not ask it again.
+  await sex.getByRole("radio", { name: messages.kids.respondent.mother, exact: true }).check();
   await sex.getByRole("button", { name: messages.kids.actions.continue, exact: true }).click();
-  await expect(kids.locator('section[data-step-key="respondent"]')).toBeVisible();
+  await expect(kids.locator('section[data-step-key="story"]')).toBeVisible();
+  await expect(kids.locator('section[data-step-key="respondent"]')).toHaveCount(0);
   return kids;
 }
 
@@ -58,8 +60,8 @@ async function runToResult(
       (response) =>
         response.url().includes("/v1/kids/sessions/") && response.url().includes("/answers"),
     );
-    if (key === "respondent") await click("Madre");
-    else if (key === "story") await click("No tengo una preocupación concreta");
+    expect(key).not.toBe("respondent");
+    if (key === "story") await click("No tengo una preocupación concreta");
     else if (key === "danger") {
       await expect(step.getByRole("button")).toHaveText([
         "Sí",
@@ -115,7 +117,7 @@ async function runToResult(
 for (const caseType of ["conciliación", "respiración"] as const) {
   test(`@v2 Kids v0.6: siete años, ${caseType}`, async ({ page }) => {
     const kids = await start(page);
-    await expect(kids.locator('section[data-step-key="respondent"]')).toBeVisible();
+    await expect(kids.locator('section[data-step-key="story"]')).toBeVisible();
     await expect(kids.locator('section[data-step-key="danger"]')).toHaveCount(0);
 
     const seen = await runToResult(page, kids, caseType);
@@ -238,9 +240,10 @@ test("@v2 Kids v0.6: a los dos años pregunta el sexo después de completar la e
   await months.getByLabel(es.kids.monthsTitle, { exact: true }).fill("6");
   await months.getByRole("button", { name: es.kids.actions.continue }).click();
   await expect(sex.getByText(es.kids.sex.question, { exact: true })).toBeVisible();
-  await expect(sex.getByRole("radio")).toHaveCount(2);
+  const sexGroup = sex.getByRole("group", { name: es.kids.sex.question });
+  await expect(sexGroup.getByRole("radio")).toHaveCount(2);
   await expect(sex.getByRole("radio", { checked: true })).toHaveCount(0);
-  await sex.getByLabel(es.kids.guardian, { exact: true }).check();
+  await sex.getByRole("radio", { name: es.kids.respondent.guardian, exact: true }).check();
   await expect(sex.getByRole("button", { name: es.kids.actions.continue })).toBeDisabled();
   await sex.getByRole("button", { name: es.kids.actions.unknown, exact: true }).click();
   const created = page.waitForResponse(
@@ -250,15 +253,18 @@ test("@v2 Kids v0.6: a los dos años pregunta el sexo después de completar la e
   await sex.getByRole("button", { name: es.kids.actions.continue }).click();
   const response = await created;
   expect(response.ok()).toBe(true);
-  expect(response.request().postDataJSON()).toMatchObject({ ageMonths: 30, childSex: "unknown" });
-  await expect(kids.locator('section[data-step-key="respondent"]')).toBeVisible();
+  expect(response.request().postDataJSON()).toMatchObject({
+    ageMonths: 30,
+    childSex: "unknown",
+    respondent: "guardian",
+  });
+  await expect(kids.locator('section[data-step-key="story"]')).toBeVisible();
 });
 
 test("@v2 Kids v0.6: el peligro del relato interrumpe antes de preguntar por el sueño", async ({
   page,
 }) => {
   const kids = await start(page);
-  await kids.getByRole("button", { name: "Madre", exact: true }).click();
   const story = kids.locator('section[data-step-key="story"]');
   await story.locator("textarea").fill("Tiene los labios azules.");
   await story.getByRole("button", { name: es.kids.actions.continue, exact: true }).click();

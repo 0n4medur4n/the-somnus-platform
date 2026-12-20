@@ -177,7 +177,7 @@ body {
 
 /* Morpheo Kids. The teal band stays on screen for the whole paediatric interview. */
 .kids-shell {
-  overflow: hidden;
+  /* No overflow clipping: it cut the border and focus ring of the last button. */
   border-radius: 1rem;
   background: linear-gradient(
     180deg,

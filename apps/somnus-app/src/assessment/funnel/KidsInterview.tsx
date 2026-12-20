@@ -1,6 +1,7 @@
 import {
   FUNNEL_SEXES,
   type FunnelPhase,
+  KIDS_RESPONDENTS,
   type KidsCreateRequest,
   type KidsDecision,
   type KidsState,
@@ -18,6 +19,8 @@ import { KidsDiary } from "./KidsDiary.js";
 import { KidsQuestionControls, type KidsReply } from "./KidsQuestionControls.js";
 
 const STORAGE_KEY = "somnus.kids.session";
+/** Who answers for the child. Every option is an adult authorised to answer. */
+type Respondent = (typeof KIDS_RESPONDENTS)[number];
 
 export function storedKidsSession(): string | null {
   try {
@@ -75,16 +78,20 @@ function kidsPhase(
 
 /**
  * The guardian's interview. Months refine the age for children under three;
- * sex and guardian confirmation complete the intake before the interview starts.
+ * the child's sex and who is answering complete the start screen. Choosing who
+ * answers is the guardian confirmation, so it is asked once. "Back" from the
+ * start screen returns to the age question (`onBack`).
  */
 export function KidsInterview({
   years,
   locale,
   onExit,
+  onBack,
 }: {
   years: number | null;
   locale: SupportedLocale;
   onExit: () => void;
+  onBack: () => void;
 }) {
   const { t } = useTranslation();
   const [interview, setInterview] = useState<KidsState | null>(null);
@@ -93,7 +100,7 @@ export function KidsInterview({
   const [months, setMonths] = useState("");
   const [ageComplete, setAgeComplete] = useState(!needsMonths);
   const [childSex, setChildSex] = useState<NonNullable<KidsCreateRequest["childSex"]> | null>(null);
-  const [guardian, setGuardian] = useState(false);
+  const [respondent, setRespondent] = useState<Respondent | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const extraMonths = needsMonths ? Number(months) : 0;
@@ -132,7 +139,7 @@ export function KidsInterview({
   }, [apply, locale]);
 
   async function start() {
-    if (years === null || !hasAge || childSex === null || !guardian) return;
+    if (years === null || !hasAge || childSex === null || respondent === null) return;
     setBusy(true);
     setError(null);
     try {
@@ -142,6 +149,7 @@ export function KidsInterview({
           guardianConfirmed: true,
           ageMonths: years * 12 + extraMonths,
           childSex,
+          respondent,
           locale,
         }),
       );
@@ -172,11 +180,20 @@ export function KidsInterview({
   }
 
   async function back() {
-    if (!interview) return;
+    if (!interview?.step) return;
+    const current = interview.step.key;
     setBusy(true);
     setError(null);
     try {
-      apply(await edge.backKids(interview.sessionId, locale));
+      const state = await edge.backKids(interview.sessionId, locale);
+      if (state.step?.key === current && state.status === "open") {
+        // Nothing before this question in the engine: the start screen is
+        // where the age, the sex and who answers are changed.
+        store(null);
+        setInterview(null);
+      } else {
+        apply(state);
+      }
     } catch (caught) {
       setError(reasonOf(caught));
     } finally {
@@ -267,26 +284,38 @@ export function KidsInterview({
                   </Button>
                 </div>
               </fieldset>
-              <ChoiceCard
-                type="checkbox"
-                checked={guardian}
-                disabled={busy}
-                onChange={(event) => setGuardian(event.target.checked)}
-                label={t("kids.guardian")}
-              />
+              <fieldset className="flex min-w-0 flex-col gap-3">
+                <legend className="mb-4 text-xl font-semibold">
+                  {t("kids.respondent.question")}
+                </legend>
+                {KIDS_RESPONDENTS.map((who) => (
+                  <ChoiceCard
+                    key={who}
+                    type="radio"
+                    name="kids-respondent"
+                    value={who}
+                    checked={respondent === who}
+                    disabled={busy}
+                    onChange={() => setRespondent(who)}
+                    label={t(`kids.respondent.${who}`)}
+                  />
+                ))}
+              </fieldset>
               <Button
                 onClick={() => void start()}
-                disabled={busy || !guardian || !hasAge || childSex === null}
+                disabled={busy || respondent === null || !hasAge || childSex === null}
               >
                 {t("kids.actions.continue")}
               </Button>
-              {needsMonths ? (
-                <div>
-                  <Button variant="secondary" disabled={busy} onClick={() => setAgeComplete(false)}>
-                    {t("kids.actions.back")}
-                  </Button>
-                </div>
-              ) : null}
+              <div>
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => (needsMonths ? setAgeComplete(false) : onBack())}
+                >
+                  {t("kids.actions.back")}
+                </Button>
+              </div>
             </>
           ) : (
             <>
@@ -306,6 +335,11 @@ export function KidsInterview({
               <Button disabled={!hasAge} onClick={() => setAgeComplete(true)}>
                 {t("kids.actions.continue")}
               </Button>
+              <div>
+                <Button variant="secondary" onClick={onBack}>
+                  {t("kids.actions.back")}
+                </Button>
+              </div>
             </>
           )}
         </section>

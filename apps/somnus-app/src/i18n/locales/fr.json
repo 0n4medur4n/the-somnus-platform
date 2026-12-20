@@ -674,7 +674,13 @@
     },
     "safetyUnclear": "La réponse sur la sécurité reste à clarifier",
     "reviewSafety": "Revoir la réponse sur la sécurité",
-    "guardian": "Je suis son parent ou son tuteur adulte et je réponds pour lui ou elle.",
+    "respondent": {
+      "question": "Qui répond au questionnaire ?",
+      "mother": "Mère",
+      "father": "Père",
+      "guardian": "Tuteur légal adulte",
+      "other": "Autre adulte autorisé"
+    },
     "urgent": "S'il y a un danger maintenant, appelez le 112.",
     "resultTitle": "Orientation",
     "pendingReview": "Textes en attente de relecture pédiatrique.",

@@ -12,6 +12,15 @@ describe("Kids v0.6 transport", () => {
       false,
     );
   });
+  it("accepts who answers on the start screen, only as an authorised adult", () => {
+    const entry = { ageMonths: 84, consentGiven: true, guardianConfirmed: true, locale: "es" };
+    for (const respondent of [undefined, null, "mother", "father", "guardian", "other"]) {
+      expect(KidsCreateRequestSchema.safeParse({ ...entry, respondent }).success).toBe(true);
+    }
+    for (const respondent of ["child", "declined", ""]) {
+      expect(KidsCreateRequestSchema.safeParse({ ...entry, respondent }).success).toBe(false);
+    }
+  });
   it("accepts a known field alongside an explicit unobserved one", () => {
     expect(
       KidsAnswerRequestSchema.safeParse({

@@ -10,6 +10,7 @@ const edgeMock = vi.hoisted(() => ({
   recordConsent: vi.fn(),
   startFunnel: vi.fn(),
   startKids: vi.fn(),
+  backKids: vi.fn(),
   getFunnel: vi.fn(),
   answerFunnel: vi.fn(),
   backFunnel: vi.fn(),
@@ -208,8 +209,10 @@ describe("FunnelAssessment", () => {
     await user.click(screen.getByRole("button", { name: es("funnel.actions.continue") }));
     expect(edgeMock.answerFunnel).not.toHaveBeenCalled();
     expect(await screen.findByRole("note")).toHaveTextContent(es("kids.badge"));
-    await user.click(screen.getByRole("checkbox", { name: es("kids.guardian") }));
+    // No separate guardian checkbox: choosing who answers is the confirmation.
+    expect(screen.queryByRole("checkbox")).toBeNull();
     const next = screen.getByRole("button", { name: es("kids.actions.continue") });
+    await user.click(screen.getByRole("radio", { name: es("kids.respondent.father") }));
     expect(next).toBeDisabled();
     await user.click(screen.getByRole("radio", { name: es("kids.sex.mujer") }));
     await user.click(next);
@@ -218,9 +221,82 @@ describe("FunnelAssessment", () => {
       guardianConfirmed: true,
       ageMonths: 96,
       childSex: "mujer",
+      respondent: "father",
       locale: "es",
     });
     expect(await screen.findByRole("heading", { name: "¿Peligro ahora?" })).toBeVisible();
+  });
+
+  function kidsState(key: string, text: string) {
+    return {
+      sessionId: "k-1",
+      status: "open" as const,
+      revision: 2,
+      population: "kids" as const,
+      instrument: "BEARS" as const,
+      stage: "ENTRY",
+      step: {
+        key,
+        questionId: key,
+        kind: "ask" as const,
+        type: "bool" as const,
+        text,
+        options: [],
+        minimum: null,
+        maximum: null,
+        unit: null,
+        allowAbsence: true,
+        extraction: null,
+      },
+      result: null,
+      urgentHelp: "Si hay peligro ahora, llama al 112.",
+    };
+  }
+
+  async function openKids(user: ReturnType<typeof userEvent.setup>) {
+    renderWithProviders(<FunnelAssessment />);
+    await startInterview(user);
+    await user.type(await screen.findByLabelText("años"), "8");
+    await user.click(screen.getByRole("button", { name: es("funnel.actions.continue") }));
+    await screen.findByRole("note");
+  }
+
+  it("back on the kids start screen returns to the age question", async () => {
+    const user = userEvent.setup();
+    await openKids(user);
+    await user.click(screen.getByRole("button", { name: es("kids.actions.back") }));
+    expect(await screen.findByRole("heading", { name: "¿Qué edad tiene?" })).toBeVisible();
+    expect(screen.queryByRole("note")).toBeNull();
+    expect(edgeMock.startKids).not.toHaveBeenCalled();
+  });
+
+  it("back on the first kids question returns to the start screen, not to the same question", async () => {
+    const user = userEvent.setup();
+    edgeMock.startKids.mockResolvedValue(kidsState("story", "¿Qué le pasa?"));
+    // The engine has nothing before its first question: it serves it again.
+    edgeMock.backKids.mockResolvedValue(kidsState("story", "¿Qué le pasa?"));
+    await openKids(user);
+    await user.click(screen.getByRole("radio", { name: es("kids.respondent.mother") }));
+    await user.click(screen.getByRole("radio", { name: es("kids.sex.hombre") }));
+    await user.click(screen.getByRole("button", { name: es("kids.actions.continue") }));
+    expect(await screen.findByRole("heading", { name: "¿Qué le pasa?" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: es("kids.actions.back") }));
+    expect(edgeMock.backKids).toHaveBeenCalledWith("k-1", "es");
+    expect(await screen.findByRole("radio", { name: es("kids.respondent.mother") })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "¿Qué le pasa?" })).toBeNull();
+  });
+
+  it("back on a later kids question shows the question the engine goes back to", async () => {
+    const user = userEvent.setup();
+    edgeMock.startKids.mockResolvedValue(kidsState("awake", "¿Se despierta?"));
+    edgeMock.backKids.mockResolvedValue(kidsState("bedtime", "¿Le cuesta acostarse?"));
+    await openKids(user);
+    await user.click(screen.getByRole("radio", { name: es("kids.respondent.guardian") }));
+    await user.click(screen.getByRole("radio", { name: es("kids.sex.mujer") }));
+    await user.click(screen.getByRole("button", { name: es("kids.actions.continue") }));
+    await screen.findByRole("heading", { name: "¿Se despierta?" });
+    await user.click(screen.getByRole("button", { name: es("kids.actions.back") }));
+    expect(await screen.findByRole("heading", { name: "¿Le cuesta acostarse?" })).toBeVisible();
   });
 
   it("shows the safety questions in their own look, with the red button at its largest", async () => {
