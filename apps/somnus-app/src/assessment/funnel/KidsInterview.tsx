@@ -285,7 +285,9 @@ export function KidsInterview({
                 </div>
               </fieldset>
               <fieldset className="flex min-w-0 flex-col gap-3">
-                <legend className="mb-4 text-xl font-semibold">{t("kids.respondent.question")}</legend>
+                <legend className="mb-4 text-xl font-semibold">
+                  {t("kids.respondent.question")}
+                </legend>
                 {KIDS_RESPONDENTS.map((who) => (
                   <ChoiceCard
                     key={who}
